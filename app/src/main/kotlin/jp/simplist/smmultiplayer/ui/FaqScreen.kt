@@ -39,6 +39,8 @@ fun FaqScreen(onBack: () -> Unit) {
             QA(R.string.faq_q_loop, R.string.faq_a_loop)
             QA(R.string.faq_q_audio, R.string.faq_a_audio)
             QA(R.string.faq_q_preset, R.string.faq_a_preset)
+            QA(R.string.faq_q_reorder, R.string.faq_a_reorder)
+            QA(R.string.faq_q_lock_release, R.string.faq_a_lock_release)
             QA(R.string.faq_q_oom, R.string.faq_a_oom)
             Spacer(Modifier.fillMaxWidth().height(32.dp))
         }

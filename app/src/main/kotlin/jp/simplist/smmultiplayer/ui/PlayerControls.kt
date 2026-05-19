@@ -96,10 +96,20 @@ fun PlayerControls(
                 Icon(icon, desc, tint = Color.White, modifier = Modifier.size(20.dp))
             }
             IconButton(onClick = onPickVideo, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Filled.SwapHoriz, "変更", tint = Color.White, modifier = Modifier.size(20.dp))
+                Icon(
+                    Icons.Filled.SwapHoriz,
+                    stringResource(R.string.action_change_video),
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp),
+                )
             }
             IconButton(onClick = onClearVideo, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Filled.Close, "解除", tint = Color.White, modifier = Modifier.size(20.dp))
+                Icon(
+                    Icons.Filled.Close,
+                    stringResource(R.string.action_remove_video),
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp),
+                )
             }
         }
 
@@ -114,7 +124,9 @@ fun PlayerControls(
         ) {
             Icon(
                 imageVector = if (slot.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                contentDescription = if (slot.isPlaying) "一時停止" else "再生",
+                contentDescription = stringResource(
+                    if (slot.isPlaying) R.string.action_pause else R.string.action_play,
+                ),
                 tint = Color.White,
                 modifier = Modifier.size(if (isCompact) 32.dp else 40.dp),
             )

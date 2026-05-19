@@ -190,7 +190,14 @@ fun PlayerCell(
                 //   - Vertical drag   (volume) : finger moves past slop, dy > dx
                 //   - Long-press   : 400 ms of no movement → enter reorder mode
                 awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
+                    // requireUnconsumed = true: コントロールオーバーレイ内のボタン
+                    // (Skip 5/30/120 秒、再生/一時停止、A/B、表示モード等) は
+                    // Material3 の clickable が DOWN を消費するため、親のセル側
+                    // でそれを「セルのタップ」と二重に解釈しないようにする。
+                    // false にしているとボタンを 1 回押しただけで Tap 経路にも
+                    // 入り、controlsVisible が false にトグルされてオーバーレイ
+                    // が消えてしまう。
+                    val down = awaitFirstDown()
                     if (!hasVideo) {
                         // Empty slots: the only meaningful gesture is a tap
                         // to launch the file picker.
@@ -410,7 +417,10 @@ fun PlayerCell(
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             ) {
                 Text(
-                    text = if (isSoloTarget) "♪ 音声中" else "♪ ミュート",
+                    text = stringResource(
+                        if (isSoloTarget) R.string.solo_audio_active
+                        else R.string.solo_audio_muted,
+                    ),
                     color = if (isSoloTarget) Color.Black else Color.White,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,

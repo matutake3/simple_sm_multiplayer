@@ -573,12 +573,21 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     /* ---------- A/B loop ---------- */
 
     /**
-     * Set the slot's A point to its current playback position. The loop turns
-     * ON automatically the moment both A and B are set with A < B (and OFF if
-     * the range becomes invalid).
+     * Toggle the slot's A point.
+     *   - If A is currently unset → snapshot the player's current position.
+     *     The loop activates automatically the moment both A and B are set
+     *     with A < B.
+     *   - If A is already set → clear A only (B is preserved). This lets
+     *     users reposition A by tap-to-clear → seek → tap-to-set without
+     *     having to press the explicit "クリア" button which wipes both.
      */
     fun setLoopA(slotIndex: Int) {
         if (slotIndex !in 0 until SLOT_COUNT) return
+        val current = _slots.value[slotIndex]
+        if (current.loopAMs != null) {
+            updateSlot(slotIndex) { it.copy(loopAMs = null, loopEnabled = false) }
+            return
+        }
         val pos = playerOf(slotIndex).currentPosition.coerceAtLeast(0L)
         updateSlot(slotIndex) {
             val b = it.loopBMs
@@ -587,9 +596,14 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Set the slot's B point to its current playback position. See [setLoopA]. */
+    /** Toggle the slot's B point. See [setLoopA] for the toggle semantics. */
     fun setLoopB(slotIndex: Int) {
         if (slotIndex !in 0 until SLOT_COUNT) return
+        val current = _slots.value[slotIndex]
+        if (current.loopBMs != null) {
+            updateSlot(slotIndex) { it.copy(loopBMs = null, loopEnabled = false) }
+            return
+        }
         val pos = playerOf(slotIndex).currentPosition.coerceAtLeast(0L)
         updateSlot(slotIndex) {
             val a = it.loopAMs
@@ -741,8 +755,11 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Default name for a freshly created preset, like "プリセット 3". */
-    fun defaultPresetName(): String = "プリセット ${presets.value.size + 1}"
+    /** Default name for a freshly created preset, e.g. "Preset 3" / "プリセット 3". */
+    fun defaultPresetName(): String = context.getString(
+        R.string.preset_default_name_format,
+        presets.value.size + 1,
+    )
 
     fun setLayoutMode(n: Int) {
         viewModelScope.launch { repo.setLayoutMode(n) }

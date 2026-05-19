@@ -35,6 +35,7 @@ fun UsageGuideScreen(onBack: () -> Unit) {
             Topic(R.string.usage_intro_heading, R.string.usage_intro_body)
             Topic(R.string.usage_pick_heading, R.string.usage_pick_body)
             Topic(R.string.usage_layout_heading, R.string.usage_layout_body)
+            Topic(R.string.usage_reorder_heading, R.string.usage_reorder_body)
             Topic(R.string.usage_topbar_heading, R.string.usage_topbar_body)
             Topic(R.string.usage_gesture_heading, R.string.usage_gesture_body)
             Topic(R.string.usage_ab_heading, R.string.usage_ab_body)
