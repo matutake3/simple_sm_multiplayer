@@ -26,6 +26,8 @@ data class LayoutPreset(
     val soloAudio: Boolean,
     val soloIndex: Int,
     val slots: List<PresetSlot>, // size 4, ordered by slot index 0..3
+    /** Added in 1.0.2; presets saved before that load as [Arrangement.AUTO]. */
+    val arrangement: Int = Arrangement.AUTO,
 ) {
     val videoCount: Int get() = slots.count { !it.uri.isNullOrEmpty() }
 
@@ -40,6 +42,7 @@ internal fun LayoutPreset.toJson(): JSONObject = JSONObject().apply {
     put("id", id)
     put("name", name)
     put("layoutMode", layoutMode)
+    put("arrangement", arrangement)
     put("soloAudio", soloAudio)
     put("soloIndex", soloIndex)
     put("slots", JSONArray().apply {
@@ -60,6 +63,7 @@ internal fun JSONObject.toLayoutPreset(): LayoutPreset? = runCatching {
         id = optString("id").ifEmpty { LayoutPreset.newId() },
         name = optString("name", ""),
         layoutMode = optInt("layoutMode", 1).coerceIn(1, 4),
+        arrangement = Arrangement.sanitize(optInt("arrangement", Arrangement.AUTO)),
         soloAudio = optBoolean("soloAudio", false),
         soloIndex = optInt("soloIndex", 0).coerceIn(0, 3),
         slots = (optJSONArray("slots") ?: JSONArray())

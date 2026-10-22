@@ -3,7 +3,7 @@
   Android Auto Backup rules.
   trial_state / purchase_state は Google Drive 経由でユーザーアカウントに紐付けて
   バックアップ＆復元する。これにより「アンインストール → 再インストール」しても
-  24h トライアル開始時刻はリセットされない。
+  トライアル開始時刻はリセットされない。
 -->
 <full-backup-content>
     <include domain="sharedpref" path="trial_state.xml" />

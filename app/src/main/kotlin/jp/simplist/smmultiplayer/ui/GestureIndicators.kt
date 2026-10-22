@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.VolumeMute
 import androidx.compose.material.icons.filled.VolumeUp
@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import jp.simplist.smmultiplayer.ui.theme.Accent
@@ -33,10 +34,14 @@ import kotlin.math.roundToInt
 
 @Composable
 fun VolumeIndicator(volume: Float, modifier: Modifier = Modifier) {
+    // Width follows the cell (up to 260dp) and never the value, so the
+    // backdrop neither jumps while dragging nor runs past a narrow 2x2 cell.
     Box(
         modifier = modifier
-            .background(OverlayScrim, RoundedCornerShape(8.dp))
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .fillMaxWidth(0.88f)
+            .widthIn(max = 260.dp)
+            .background(OverlayScrim)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
@@ -48,9 +53,9 @@ fun VolumeIndicator(volume: Float, modifier: Modifier = Modifier) {
             Spacer(Modifier.width(10.dp))
             Box(
                 modifier = Modifier
-                    .width(120.dp)
+                    .weight(1f)
                     .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp))
+                    
                     .background(Color.White.copy(alpha = 0.3f)),
             ) {
                 Box(
@@ -61,11 +66,16 @@ fun VolumeIndicator(volume: Float, modifier: Modifier = Modifier) {
                 )
             }
             Spacer(Modifier.width(10.dp))
+            // Fixed width: "0%" / "50%" / "100%" used to resize the whole
+            // backdrop in two visible steps while dragging.
             Text(
                 text = "${(volume * 100).roundToInt()}%",
                 color = Color.White,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.End,
+                maxLines = 1,
+                modifier = Modifier.width(40.dp),
             )
         }
     }
@@ -83,7 +93,7 @@ fun SeekIndicator(currentMs: Long, targetMs: Long, modifier: Modifier = Modifier
     }
     Box(
         modifier = modifier
-            .background(OverlayScrim, RoundedCornerShape(8.dp))
+            .background(OverlayScrim)
             .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
         Column(

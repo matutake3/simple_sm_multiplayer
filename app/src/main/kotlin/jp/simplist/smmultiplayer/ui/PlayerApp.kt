@@ -1,8 +1,13 @@
 package jp.simplist.smmultiplayer.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -19,7 +24,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Icon
@@ -38,11 +42,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.app.Activity
+import android.widget.Toast
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -74,6 +84,7 @@ fun PlayerApp(
 
     val slots by viewModel.slots.collectAsStateWithLifecycle()
     val layoutMode by viewModel.layoutMode.collectAsStateWithLifecycle()
+    val arrangement by viewModel.arrangement.collectAsStateWithLifecycle()
     val soloAudio by viewModel.soloAudio.collectAsStateWithLifecycle()
     val soloIndex by viewModel.soloIndex.collectAsStateWithLifecycle()
     val syncPlayback by viewModel.syncPlayback.collectAsStateWithLifecycle()
@@ -96,6 +107,9 @@ fun PlayerApp(
     var presetsOpen by remember { mutableStateOf(false) }
     var clearAllConfirmOpen by remember { mutableStateOf(false) }
     var pickerForSlot by remember { mutableStateOf<Int?>(null) }
+    // Cell enlarged to the whole screen via its focus button; null = normal grid.
+    var focusedIndex by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(layoutMode, arrangement) { focusedIndex = null }
 
     // Overlay TopBar — hidden by default; pull down from the top edge to reveal.
     var topBarVisible by remember { mutableStateOf(false) }
@@ -103,8 +117,21 @@ fun PlayerApp(
     var interactionTick by remember { mutableIntStateOf(0) }
     val touch: () -> Unit = { interactionTick++ }
 
-    LaunchedEffect(topBarVisible, interactionTick) {
-        if (topBarVisible) {
+    // Held open while the layout picker is showing: choosing among eight
+    // diagrams takes longer than the 5 s idle timeout.
+    var topBarHold by remember { mutableStateOf(false) }
+    // The picker lives inside the bar, so closing the bar also closes it.
+    LaunchedEffect(topBarVisible) { if (!topBarVisible) topBarHold = false }
+    var topBarHeightPx by remember { mutableIntStateOf(0) }
+    val statusBarTop = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding()
+    val topBarHeightDp = with(LocalDensity.current) { topBarHeightPx.toDp() }
+    val gridTopInset by animateDpAsState(
+        targetValue = if (topBarVisible && topBarHeightPx > 0) statusBarTop + topBarHeightDp else 0.dp,
+        label = "gridTopInset",
+    )
+
+    LaunchedEffect(topBarVisible, interactionTick, topBarHold) {
+        if (topBarVisible && !topBarHold) {
             delay(TOP_BAR_AUTO_HIDE_MS)
             topBarVisible = false
         }
@@ -124,14 +151,32 @@ fun PlayerApp(
         }
     }
 
+    // Open the picker where the user last picked from, not at "Recent".
+    // Seeded from whatever video is already loaded so the first pick after a
+    // relaunch also lands in the right folder.
+    var lastPickedUri by remember {
+        mutableStateOf<Uri?>(slots.firstNotNullOfOrNull { it.uri })
+    }
+    val openVideoContract = remember { OpenVideoContract() }
+    val appContext = LocalContext.current.applicationContext
     val pickVideoLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument(),
-    ) { uri ->
+        contract = openVideoContract,
+    ) { uris ->
         val target = pickerForSlot
         pickerForSlot = null
-        if (uri != null && target != null) {
-            viewModel.setVideoUri(target, uri)
+        var filled: Set<Int> = emptySet()
+        if (uris.isNotEmpty() && target != null) {
+            // Several videos picked at once go into several cells.
+            filled = viewModel.fillFromPicker(target, uris)
+            lastPickedUri = uris.last()
+            if (uris.size > 4) {
+                Toast.makeText(appContext, R.string.picker_max_four, Toast.LENGTH_SHORT).show()
+            }
         }
+        // Leaving for the picker pauses everything (MainActivity.onPause).
+        // Put back the cells that were playing; newly filled cells stay
+        // paused on their first frame like any freshly loaded video.
+        viewModel.resumeAfterPicker(exclude = filled)
     }
 
     Box(
@@ -180,11 +225,20 @@ fun PlayerApp(
             seekGestureEnabled = seekGesture,
             soloAudio = soloAudio,
             soloIndex = soloIndex,
+            arrangement = arrangement,
+            focusedIndex = focusedIndex,
+            onToggleFocus = { idx -> focusedIndex = if (focusedIndex == idx) null else idx },
             onPickForSlot = { idx ->
                 pickerForSlot = idx
+                viewModel.rememberPlayingForPicker()
+                openVideoContract.initialUri =
+                    lastPickedUri ?: slots.firstNotNullOfOrNull { it.uri }
                 pickVideoLauncher.launch(arrayOf("video/*"))
             },
-            modifier = Modifier.fillMaxSize(),
+            // While the top menu is open the videos move down below it.
+            // Overlaying the menu left a strip of video showing above it (the
+            // status-bar area in landscape), which looked like a gap.
+            modifier = Modifier.fillMaxSize().padding(top = gridTopInset),
         )
 
         // Lock-mode overlay — declared BEFORE the TopBar's AnimatedVisibility
@@ -193,6 +247,9 @@ fun PlayerApp(
         // pull-down gesture above when locked, so this is mostly defence
         // in depth.
         if (locked) {
+            // Tap toggles the hint so it can be put away; it covered part of a
+            // video at the top. Long-press still unlocks.
+            var lockHintVisible by remember { mutableStateOf(true) }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -215,13 +272,17 @@ fun PlayerApp(
                             // the deadline fires. Catching the wrong type
                             // means the timeout silently propagates and the
                             // unlock branch never runs.
+                            var tapped = false
                             val held = try {
                                 withTimeout(1_500L) {
                                     while (true) {
                                         val event = awaitPointerEvent()
                                         val change = event.changes
                                             .firstOrNull { it.id == down.id } ?: return@withTimeout false
-                                        if (!change.pressed) return@withTimeout false
+                                        if (!change.pressed) {
+                                            tapped = true
+                                            return@withTimeout false
+                                        }
                                         if ((change.position - down.position).getDistance() > slop) {
                                             return@withTimeout false
                                         }
@@ -233,17 +294,17 @@ fun PlayerApp(
                                 true
                             }
                             if (held) viewModel.setLocked(false)
+                            else if (tapped) lockHintVisible = !lockHintVisible
                         }
                     },
             ) {
-                // Lock indicator pill at the bottom-centre — chosen over the
-                // top-right corner so the pill never overlaps a video while
-                // still being unmistakable as the unlock affordance.
-                Box(
+                if (lockHintVisible) Box(
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 24.dp)
-                        .background(Color.Black.copy(alpha = 0.6f), CircleShape)
+                        // Top, where the eye goes after locking from the top
+                        // menu; at the bottom it went unnoticed.
+                        .align(Alignment.TopCenter)
+                        .padding(top = 24.dp)
+                        .background(Color.Black.copy(alpha = 0.6f))
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                 ) {
                     androidx.compose.foundation.layout.Row(
@@ -276,7 +337,8 @@ fun PlayerApp(
             // below the status bar slot across repeated open/close cycles.
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility),
+                .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
+                .onSizeChanged { topBarHeightPx = it.height },
         ) {
             TopBar(
                 layoutMode = layoutMode,
@@ -288,7 +350,10 @@ fun PlayerApp(
                     touch()
                 },
                 onClearAll = { clearAllConfirmOpen = true; touch() },
-                onLayoutChange = { viewModel.setLayoutMode(it); touch() },
+                arrangement = arrangement,
+                onInteraction = touch,
+                onPickerOpenChange = { open -> topBarHold = open; touch() },
+                onLayoutChange = { count, arr -> viewModel.setLayout(count, arr); touch() },
                 onToggleSolo = { viewModel.toggleSoloAudio(); touch() },
                 onToggleSync = { viewModel.toggleSyncPlayback(); touch() },
                 onOpenPresets = { presetsOpen = true; touch() },
@@ -302,6 +367,24 @@ fun PlayerApp(
         }
     }
 
+    // System back walks the overlay stack instead of leaving the app:
+    // guide / FAQ -> settings -> player. Without this the back gesture on any
+    // full-screen overlay backgrounded the whole activity, and reopening the
+    // app landed the user back inside settings.
+    BackHandler(enabled = fullScreen != FullScreenOverlay.None) {
+        fullScreen = when (fullScreen) {
+            FullScreenOverlay.UsageGuide, FullScreenOverlay.Faq -> FullScreenOverlay.Settings
+            else -> FullScreenOverlay.None
+        }
+    }
+    // An enlarged cell goes back to the grid before anything else closes.
+    BackHandler(enabled = fullScreen == FullScreenOverlay.None && !topBarVisible && focusedIndex != null) {
+        focusedIndex = null
+    }
+    // With the top menu open, back closes the menu first.
+    BackHandler(enabled = fullScreen == FullScreenOverlay.None && topBarVisible) {
+        topBarVisible = false
+    }
     when (fullScreen) {
         FullScreenOverlay.None -> Unit
         FullScreenOverlay.Settings -> SettingsScreen(
@@ -366,4 +449,40 @@ fun PlayerApp(
             onCloseApp = onCloseApp,
         )
     }
+}
+
+/**
+ * OpenDocument that starts in the folder of [initialUri] when one is set.
+ * DocumentsUI treats EXTRA_INITIAL_URI as a hint; on providers that ignore it
+ * the picker simply opens at its default location, as before.
+ */
+private class OpenVideoContract : ActivityResultContracts.OpenMultipleDocuments() {
+    var initialUri: Uri? = null
+
+    override fun createIntent(context: Context, input: Array<String>): Intent =
+        super.createIntent(context, input).apply {
+            putExtra(DocumentsContract.EXTRA_INITIAL_URI, folderHintFor(initialUri))
+        }
+}
+
+private const val EXTERNAL_STORAGE_AUTHORITY = "com.android.externalstorage.documents"
+
+/**
+ * Where the picker should open.
+ *
+ * A file picked through a folder (external-storage provider) has a path-like
+ * document id, so its parent folder is recoverable and the picker reopens
+ * there. A file picked from "Recent" or "Videos" comes back as a media-store
+ * document with no folder. DocumentsUI only honours folder hints (verified on
+ * OPPO A101OP: a media "videos_root" hint is ignored and the picker opens at
+ * Recent), so for those, and for the first pick ever, open the camera folder,
+ * which is where videos recorded on the phone live.
+ */
+private fun folderHintFor(uri: Uri?): Uri {
+    val cameraFolder = DocumentsContract.buildDocumentUri(EXTERNAL_STORAGE_AUTHORITY, "primary:DCIM/Camera")
+    if (uri == null || uri.authority != EXTERNAL_STORAGE_AUTHORITY) return cameraFolder
+    val docId = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull() ?: return cameraFolder
+    val parent = docId.substringBeforeLast('/', missingDelimiterValue = "")
+    if (parent.isEmpty()) return cameraFolder
+    return DocumentsContract.buildDocumentUri(EXTERNAL_STORAGE_AUTHORITY, parent)
 }

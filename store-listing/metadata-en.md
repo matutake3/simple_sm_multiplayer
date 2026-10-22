@@ -75,7 +75,7 @@ Video files, playback actions, and usage data are never sent to external servers
 Privacy policy: https://morphyca.com/products/simple-sm-multiplayer/privacy/
 
 ■ Pricing
-24-hour free trial. After that, a one-time purchase of ¥250 (or local equivalent) from Settings unlocks the app permanently. Not a subscription, no recurring charges.
+14-day free trial. After that, a one-time purchase of ¥250 (or local equivalent) from Settings unlocks the app permanently. Not a subscription, no recurring charges.
 
 Reinstalling on the same Google account restores your purchase automatically. Manual restore is also available via Settings → "Restore purchase".
 

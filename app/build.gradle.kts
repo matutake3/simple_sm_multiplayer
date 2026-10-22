@@ -13,20 +13,35 @@ val trialBypassGradleProp: String? =
 
 android {
     namespace = "jp.simplist.smmultiplayer"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "jp.simplist.smmultiplayer"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         // 0.2.0 / 2 — 24h トライアル + IAP 永続解除、再インストール対策
         // (Auto Backup + SSAID hash + firstInstallTime)、英語ローカライズを追加。
         // セルのコントロールオーバーレイがスキップボタンで消える不具合を修正。
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 5
+        versionName = "1.0.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
+    }
+
+    signingConfigs {
+        // Series-wide upload key. Credentials live ONLY in the user-level
+        // ~/.gradle/gradle.properties (SIMPLIST_* entries, never in the repo).
+        // When they are absent (another PC, CI) the release build just comes
+        // out unsigned instead of failing.
+        if (project.hasProperty("SIMPLIST_STORE_FILE")) {
+            create("release") {
+                storeFile = file(project.property("SIMPLIST_STORE_FILE") as String)
+                storePassword = project.property("SIMPLIST_STORE_PASSWORD") as String
+                keyAlias = project.property("SIMPLIST_KEY_ALIAS") as String
+                keyPassword = project.property("SIMPLIST_KEY_PASSWORD") as String
+            }
+        }
     }
 
     buildTypes {
@@ -34,6 +49,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.findByName("release")
             val trialBypassRelease =
                 trialBypassGradleProp?.equals("true", ignoreCase = true) == true
             buildConfigField("boolean", "TRIAL_BYPASS", trialBypassRelease.toString())
@@ -100,6 +116,11 @@ dependencies {
     // Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 
+    // Google Play In-App Updates + daily check (same as Simple Volume 1.3.5).
+    // Talks to the Play Store app over IPC; no INTERNET permission needed.
+    implementation("com.google.android.play:app-update-ktx:2.1.0")
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
+
     // Media3 ExoPlayer
     implementation("androidx.media3:media3-exoplayer:1.3.1")
     implementation("androidx.media3:media3-ui:1.3.1")
@@ -112,7 +133,14 @@ dependencies {
     implementation("androidx.documentfile:documentfile:1.0.1")
 
     // Google Play Billing (¥250 buyout, no subscription)
-    implementation("com.android.billingclient:billing-ktx:7.0.0")
+    implementation("com.android.billingclient:billing:9.1.0") {
+        // Play Billing pulls in play-services-location transitively even though
+        // billing never calls it. Google's data-safety scanner reads that SDK as
+        // location / phone-number collection and rejects the "no data collected"
+        // declaration, so it is excluded here. Nothing in this app uses location.
+        exclude(group = "com.google.android.gms", module = "play-services-location")
+        exclude(group = "com.google.android.gms", module = "play-services-places-placereport")
+    }
 
     // Test
     testImplementation("junit:junit:4.13.2")

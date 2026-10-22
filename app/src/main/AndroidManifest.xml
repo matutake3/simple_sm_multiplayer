@@ -4,6 +4,12 @@
 
     <!-- Google Play Billing (¥250 buyout for permanent_unlock) -->
     <uses-permission android:name="com.android.vending.BILLING" />
+    <!-- Only for the "update available" notice (1.0.2+). Asked once on Android 13+. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- WorkManager adds FOREGROUND_SERVICE for long-running workers. The daily
+         update check is a plain short job, so drop it (and the service below)
+         rather than ship an unused foreground-service declaration. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove" />
 
     <application
         android:name=".App"
@@ -28,6 +34,10 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            tools:node="remove" />
 
     </application>
 

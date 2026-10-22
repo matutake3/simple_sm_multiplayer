@@ -25,6 +25,8 @@
     <!-- Clear all dialog -->
     <string name="dialog_clear_all_title">動画を全てクリア</string>
     <string name="dialog_clear_all_message">すべてのスロットの動画を解除します。よろしいですか？</string>
+    <string name="dialog_remove_video_title">動画を解除</string>
+    <string name="dialog_remove_video_message">画面 %1$d から動画を外します。動画ファイル自体は削除されません。</string>
 
     <!-- Resize mode -->
     <string name="resize_mode_fit">フィット (元の比率)</string>
@@ -52,6 +54,10 @@
     <string name="action_pick_video">動画を選択</string>
     <string name="action_change_video">動画を変更</string>
     <string name="action_remove_video">動画を解除</string>
+    <string name="action_resize_mode">表示サイズを切り替え</string>
+    <string name="action_more">その他</string>
+    <string name="action_focus_cell">この画面を拡大</string>
+    <string name="action_unfocus_cell">全画面に戻す</string>
     <string name="action_play">再生</string>
     <string name="action_pause">一時停止</string>
     <string name="action_back_5">5秒戻る</string>
@@ -66,6 +72,7 @@
 
     <!-- Trial / purchase -->
     <string name="trial_bypass_badge">テストモード（試用期限なし）</string>
+    <string name="trial_remaining_days">無料体験：残り %1$d 日</string>
     <string name="trial_remaining_hours">無料体験：残り %1$d 時間</string>
     <string name="trial_remaining_minutes">無料体験：残り %1$d 分</string>
     <string name="trial_active_today">無料体験：もうすぐ終了</string>
@@ -114,7 +121,7 @@
     <string name="setting_disable_volume_keys">音量ボタンを無効化</string>
     <string name="setting_disable_volume_keys_summary">スマホ本体の音量ボタンを押しても音量が変わらないようにします (アプリ表示中のみ)</string>
     <string name="action_lock">画面ロック</string>
-    <string name="action_unlock_hint">長押しで解除</string>
+    <string name="action_unlock_hint">ロック中・長押しで解除</string>
 
     <!-- Solo audio chip -->
     <string name="solo_audio_active">♪ 音声中</string>
@@ -128,29 +135,29 @@
     <string name="usage_intro_heading">はじめに</string>
     <string name="usage_intro_body">最大 4 つの動画を同時に再生・比較するためのプレイヤーです。スポーツやダンスのマルチアングル分析、楽器練習、映像のテイク比較などに使えます。</string>
     <string name="usage_pick_heading">動画の追加</string>
-    <string name="usage_pick_body">各セルの「タップして動画を選択」を押すとファイルピッカーが開き、端末内の動画を選べます。一度選んだ動画は端末再起動後も保持されます。</string>
+    <string name="usage_pick_body">空いているセルをタップするとファイルの選択画面が開きます。動画を長押しして複数選ぶと、タップしたセルから順に空いているセルへまとめて入ります (最大 4 本)。一度選んだ動画は、アプリを閉じても残ります。\n\n動画ファイルが削除または移動されたセルには「動画が見つかりません」と表示されます。タップすると選び直せます。</string>
     <string name="usage_layout_heading">レイアウト切替</string>
-    <string name="usage_layout_body">上部メニューの 1/2/3/4 で表示する動画数を切り替えできます。縦持ち・横持ちどちらでも自動でレイアウトが調整されます。縦持ちでは数字が ▦ アイコンに集約され、タップするとポップアップで 1〜4 が選べます。</string>
+    <string name="usage_layout_body">上部メニューの「画面」をタップすると、配置の図が 8 つ並びます。1 画面、2 画面と 3 画面 (左右か上下)、4 画面 (田の字、横 1 列、縦 1 列) から選べます。選んだ配置は端末の向きを変えても変わりません。\n\n横向きで縦長の動画を 4 本見るときは「横 1 列」が大きく映ります。\n\nセルの操作ボタン右上の拡大ボタンで、そのセルだけを画面全体に表示できます。もう一度押すか、戻るボタンで元に戻ります。</string>
     <string name="usage_reorder_heading">動画の入れ替え</string>
-    <string name="usage_reorder_body">セルを長押し (約 0.4 秒) すると浮き上がり、ドラッグで他のセルへ移動できます。指を離すと 2 つのセルの動画が瞬時に入れ替わります (再生は中断されません)。\n\n例えば 4 画面表示で 1 番目の動画を解除した場合、2〜4 番目を順にドラッグして空きを詰めることができます。</string>
+    <string name="usage_reorder_body">セルを長押し (約 0.5 秒) すると浮き上がり、ドラッグで他のセルへ移動できます。指を離すと 2 つのセルの動画が入れ替わります (再生は止まりません)。</string>
     <string name="usage_topbar_heading">操作 UI の出し方</string>
-    <string name="usage_topbar_body">画面の上端を下にスワイプすると、上部メニュー (全再生・レイアウト・設定など) が表示されます。5 秒経つと自動で隠れます。バー下部の細い帯はどこをタップしても閉じられます。\n\n各セルをタップすると、そのセル内の操作ボタン (再生・スキップ・シークバー・A/B など) が表示されます。3 秒間操作がないと自動で隠れます。</string>
+    <string name="usage_topbar_body">画面の上端から下にスワイプすると上部メニューが出ます。メニューが出ている間、動画はその下に縮みます。5 秒操作しないと自動で隠れます。\n\nセルをタップすると、そのセルの操作ボタンが出ます。中央に「10 秒戻る」「再生」「10 秒進む」、下にシークバー、上に再生速度と「その他」ボタンがあります。3 秒操作しないと自動で隠れます。</string>
     <string name="usage_gesture_heading">ジェスチャ操作</string>
-    <string name="usage_gesture_body">セル上で指を上下に動かすと音量、左右に動かすとシーク (再生位置変更) です。設定で個別に無効化できます。</string>
+    <string name="usage_gesture_body">セルの左半分をダブルタップすると 5 秒戻り、右半分をダブルタップすると 5 秒進みます。続けてタップすると 5 秒ずつ足されます。\n\nセル上で指を上下に動かすと音量、左右に動かすとシーク (再生位置の変更) です。上下と左右の操作は設定で個別に無効にできます。</string>
     <string name="usage_ab_heading">A/B ループ</string>
-    <string name="usage_ab_body">操作 UI の「A」「B」ボタンで、ループしたい範囲の開始点と終了点を設定します。両方が設定されると自動でループ開始。\n\n設定後の A・B はそれぞれ単独でトグル動作します。例えば B のタイミングを変えたいときは「B」ボタンをもう一度タップして B を解除し、再生を進めて再度「B」ボタンをタップすると、新しい位置に B を設定し直せます。A も同様です。\n\n「クリア」ボタンは A・B 両方を一括解除します。</string>
+    <string name="usage_ab_body">操作ボタンの「その他」から「A-B ループ」を選ぶと、シークバーの上に「A」「B」が出ます。ループしたい範囲の始まりで「A」、終わりで「B」を押すと、その範囲を繰り返します。\n\n「クリア」で範囲を消せます。「その他」の「A-B ループを解除」でも消えます。</string>
     <string name="usage_sync_heading">同期再生モード</string>
-    <string name="usage_sync_body">上部メニューの同期アイコンで切替。ON のとき、ある動画の再生・停止・シークが他のすべてに同時適用されます。設定で「再生速度も同期」にすることもできます。</string>
+    <string name="usage_sync_body">上部メニューの「同期」で切り替えます。オンの間は、どの動画で再生、停止、シーク、スキップしても全部の動画が同じように動きます。動画ごとの再生位置の差は保たれます。短い動画が終わりに当たる場合は、全部の動画がそこで止まります。\n\n設定で「再生速度も同期」をオンにすると、速度の変更も全部の動画にかかります。</string>
     <string name="usage_solo_heading">ソロ音声モード</string>
-    <string name="usage_solo_body">上部メニューのヘッドフォンアイコンで切替。ON のとき、選択された 1 つの動画だけが音を出します。他のセルで縦ドラッグすると音声出力がそのセルに切り替わります。</string>
+    <string name="usage_solo_body">上部メニューの「ソロ」で切り替えます。オンの間は 1 つの動画だけが音を出します。\n\n音を出す動画を変えるには、そのセルをタップして操作ボタンを出し、左上のスピーカーのボタンを押します。音が出ているセルのボタンは色が付きます。</string>
     <string name="usage_speed_heading">再生速度変更</string>
-    <string name="usage_speed_body">操作 UI の「1.0x」をタップすると 0.25x〜2.0x の選択肢が出ます。セルごとに個別設定できます。</string>
+    <string name="usage_speed_body">操作ボタンの「1.0x」をタップすると、0.25 倍から 2.0 倍までの速度を選べます。セルごとに別の速度にできます。</string>
     <string name="usage_resize_heading">アスペクト比モード</string>
-    <string name="usage_resize_body">操作 UI の表示モードアイコンで「フィット」「ズーム」「フィル」を切替できます。黒帯を消したい場合は「ズーム」を選んでください。</string>
+    <string name="usage_resize_body">操作ボタンの「その他」から「表示サイズを切り替え」を押すたびに、全体表示、ズーム、引き伸ばしの順に切り替わります。黒い帯を消したいときは「ズーム」にしてください。</string>
     <string name="usage_preset_heading">レイアウトプリセット</string>
-    <string name="usage_preset_body">上部メニューのしおりアイコンから、現在の構成を名前を付けて保存できます。読み込むと、動画の組み合わせ・レイアウト・各種設定が一括で復元されます。</string>
+    <string name="usage_preset_body">上部メニューの「プリセット」から、今の構成に名前を付けて保存できます。読み込むと、動画の組み合わせ、配置、セルごとの設定がまとめて戻ります。</string>
     <string name="usage_lock_heading">画面ロック</string>
-    <string name="usage_lock_body">上部メニューの鍵アイコン (設定アイコンの左隣) をタップすると画面ロックモードに入ります。ロック中は画面タップ・各種操作・音量ボタンがすべて無効化され、誤操作を防げます。\n\n解除するには画面の任意の場所を、指を動かさずに 1.5 秒程度長押ししてください。指がスライドするとキャンセルされるので、しっかり 1 か所を押し続けてください。\n\nなお電源ボタンは Android の仕様上ロックできないため、横置きで電源ボタンが押されることが多い場合はスマホスタンドなどで物理的にカバーする運用が必要です。</string>
+    <string name="usage_lock_body">上部メニューの「ロック」で画面ロックになります。ロック中はタップ、ジェスチャ、本体の音量ボタンが効かなくなり、ポケットの中などでの誤操作を防げます。\n\n画面の上に「ロック中・長押しで解除」と出ます。画面をタップすると表示が消え、もう一度タップすると出ます。画面を長押し (約 1.5 秒) すると解除されます。</string>
 
     <!-- FAQ content -->
     <string name="faq_q_format">Q. 動画が再生できません</string>
@@ -164,7 +171,7 @@
     <string name="faq_q_preset">Q. プリセットを読み込んだら動画が見つかりません</string>
     <string name="faq_a_preset">A. 保存後にファイルを移動・削除した可能性があります。動画ファイルを元の場所に戻すか、新しい場所のファイルを再選択してください。</string>
     <string name="faq_q_audio">Q. 音が鳴りません</string>
-    <string name="faq_a_audio">A. ソロ音声モード中は、選択中のセル (♪ 音声中 と表示) のみ音が出ます。各セルの音量と端末の音量設定もご確認ください。</string>
+    <string name="faq_a_audio">A. ソロ音声がオンの間は、スピーカーのボタンに色が付いたセルだけが音を出します。各セルの音量と、端末の音量設定もご確認ください。</string>
     <string name="faq_q_loop">Q. 動画が自動でループします</string>
     <string name="faq_a_loop">A. 設定の「動画を自動でループ」を OFF にすると、動画の終端で停止するようになります。A/B ループはこの設定とは独立で動作します。</string>
     <string name="faq_q_oom">Q. 大きい動画を 4 つ追加するとアプリが落ちます</string>
@@ -172,5 +179,33 @@
     <string name="faq_q_lock_release">Q. 画面ロックが解除できません</string>
     <string name="faq_a_lock_release">A. 解除には画面のどこでも 1.5 秒程度、指を動かさずに長押しする必要があります。指がスライドしたり、別の指で複数箇所触れたりするとキャンセルされるので、しっかり 1 か所を押し続けてください。誤解除防止のため、軽いタップや短時間の長押しでは解除されない仕様です。</string>
     <string name="faq_q_reorder">Q. 動画の表示順を入れ替えたい</string>
-    <string name="faq_a_reorder">A. セルを長押し (約 0.4 秒) すると浮き上がります。そのまま入れ替えたい先のセルへドラッグして指を離すと、2 つの動画が瞬時に入れ替わります。再生は中断されません。</string>
+    <string name="faq_a_reorder">A. セルを長押し (約 0.5 秒) すると浮き上がります。そのまま入れ替えたい先のセルへドラッグして指を離すと、2 つの動画が瞬時に入れ替わります。再生は中断されません。</string>
+    <!-- Top menu short labels (icon + label buttons) -->
+    <string name="bar_play_all">全再生</string>
+    <string name="bar_pause_all">全停止</string>
+    <string name="bar_clear_all">全クリア</string>
+    <string name="bar_layout">画面</string>
+    <string name="bar_sync">同期</string>
+    <string name="bar_solo">ソロ</string>
+    <string name="bar_presets">プリセット</string>
+    <string name="bar_lock">ロック</string>
+    <string name="bar_settings">設定</string>
+    <string name="missing_video_title">動画が見つかりません</string>
+    <string name="missing_video_body">削除または移動された可能性があります。タップして選び直してください。</string>
+    <string name="picker_max_four">一度に開けるのは 4 本までです。先頭の 4 本を開きました。</string>
+    <string name="action_replay_10">10秒戻る</string>
+    <string name="action_forward_10">10秒進む</string>
+    <string name="action_ab_loop">A-B ループ</string>
+    <string name="action_ab_loop_off">A-B ループを解除</string>
+    <string name="skip_back_label">-%1$d秒</string>
+    <string name="skip_forward_label">+%1$d秒</string>
+    <string name="notif_channel_update">アプリの更新</string>
+    <string name="notif_channel_update_desc">Google Play に新しいバージョンがあるときのお知らせ</string>
+    <string name="notif_update_available_title">更新があります</string>
+    <string name="notif_update_available_body">シンプルマルチプレイヤーの新しいバージョンがあります。タップして Google Play で更新してください。</string>
+    <!-- Billing feedback (2026-10-21) -->
+    <string name="billing_connecting">Google Play に接続しています…</string>
+    <string name="billing_unavailable">Google Play に接続できませんでした。通信状態を確認して、もう一度お試しください。</string>
+    <string name="restore_done">購入を復元しました。</string>
+    <string name="restore_none">この Google アカウントでの購入は見つかりませんでした。</string>
 </resources>

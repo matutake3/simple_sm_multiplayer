@@ -25,6 +25,8 @@
     <!-- Clear all dialog -->
     <string name="dialog_clear_all_title">Clear all videos</string>
     <string name="dialog_clear_all_message">Remove the videos from every slot. Continue?</string>
+    <string name="dialog_remove_video_title">Remove video</string>
+    <string name="dialog_remove_video_message">Remove the video from screen %1$d? The file itself is not deleted.</string>
 
     <!-- Resize mode -->
     <string name="resize_mode_fit">Fit (preserve aspect)</string>
@@ -52,6 +54,10 @@
     <string name="action_pick_video">Pick a video</string>
     <string name="action_change_video">Change video</string>
     <string name="action_remove_video">Remove video</string>
+    <string name="action_resize_mode">Display size</string>
+    <string name="action_more">More</string>
+    <string name="action_focus_cell">Enlarge this screen</string>
+    <string name="action_unfocus_cell">Back to all screens</string>
     <string name="action_play">Play</string>
     <string name="action_pause">Pause</string>
     <string name="action_back_5">Back 5s</string>
@@ -66,6 +72,7 @@
 
     <!-- Trial / purchase -->
     <string name="trial_bypass_badge">Test mode (trial expiry off)</string>
+    <string name="trial_remaining_days">Free trial: %1$d days left</string>
     <string name="trial_remaining_hours">Free trial: %1$d h left</string>
     <string name="trial_remaining_minutes">Free trial: %1$d min left</string>
     <string name="trial_active_today">Free trial: ending soon</string>
@@ -114,7 +121,7 @@
     <string name="setting_disable_volume_keys">Disable volume keys</string>
     <string name="setting_disable_volume_keys_summary">Stop the hardware volume buttons from changing volume while the app is in foreground</string>
     <string name="action_lock">Lock screen</string>
-    <string name="action_unlock_hint">Long-press to unlock</string>
+    <string name="action_unlock_hint">Locked. Press and hold to unlock</string>
 
     <!-- Solo audio chip -->
     <string name="solo_audio_active">♪ playing</string>
@@ -128,29 +135,29 @@
     <string name="usage_intro_heading">Getting started</string>
     <string name="usage_intro_body">A player for watching and comparing up to 4 videos side by side. Useful for multi-angle sports / dance analysis, music practice against a reference clip, and take-by-take footage comparison.</string>
     <string name="usage_pick_heading">Adding videos</string>
-    <string name="usage_pick_body">Tap “Tap to pick a video” on each cell to open the file picker and choose a local video. Picked videos persist across device restarts.</string>
+    <string name="usage_pick_body">Tap an empty cell to open the file picker. Long-press to select several videos: they fill the tapped cell first, then the empty cells (up to 4). Picked videos stay after the app is closed.\n\nIf a video file has been deleted or moved, its cell says “Video not found”. Tap it to choose again.</string>
     <string name="usage_layout_heading">Switching layout</string>
-    <string name="usage_layout_body">Use 1 / 2 / 3 / 4 in the top bar to change how many cells are displayed. The grid auto-adjusts for portrait and landscape. In portrait the numbers collapse into a ▦ icon — tap it to pick a count from 1 to 4.</string>
+    <string name="usage_layout_body">Tap “Layout” in the top bar to see eight layout diagrams: 1 screen, 2 or 3 screens (side by side or stacked), and 4 screens (2x2, one row, one column). The chosen layout stays the same when you rotate the device.\n\nFor four tall videos in landscape, “one row” shows them largest.\n\nThe enlarge button at the top right of a cell’s controls shows that cell alone on the whole screen. Press it again or use Back to return.</string>
     <string name="usage_reorder_heading">Reordering videos</string>
-    <string name="usage_reorder_body">Long-press a cell (about 0.4 s) to lift it, then drag it onto another cell to swap the two videos instantly (playback is not interrupted).\n\nFor example, in a 4-cell layout, after clearing the first cell you can drag cells 2–4 in turn to fill the empty slot.</string>
+    <string name="usage_reorder_body">Long-press a cell (about 0.5 s) to lift it, then drag it onto another cell to swap the two videos (playback is not interrupted).</string>
     <string name="usage_topbar_heading">Showing the controls</string>
-    <string name="usage_topbar_body">Swipe down from the top edge of the screen to reveal the top bar (Play all, layout, Settings, etc.). It auto-hides after 5 seconds. The thin strip below the bar can be tapped anywhere to dismiss it.\n\nTap a cell to show its inline controls (play, skip, seekbar, A/B, etc.). They auto-hide after 3 seconds of no interaction.</string>
+    <string name="usage_topbar_body">Swipe down from the top edge of the screen to show the top bar. While it is open, the videos shrink to fit below it. It hides after 5 seconds without use.\n\nTap a cell to show its controls: back 10 s, play and forward 10 s in the middle, the seek bar at the bottom, and the speed and “More” buttons at the top. They hide after 3 seconds without use.</string>
     <string name="usage_gesture_heading">Gestures</string>
-    <string name="usage_gesture_body">Drag up or down on a cell to change its volume; drag left or right to scrub. Each gesture can be disabled separately in Settings.</string>
+    <string name="usage_gesture_body">Double-tap the left half of a cell to go back 5 seconds, the right half to go forward 5 seconds. Keep tapping to add 5 seconds each time.\n\nDrag up or down on a cell to change its volume; drag left or right to scrub. Both drags can be turned off separately in Settings.</string>
     <string name="usage_ab_heading">A/B loop</string>
-    <string name="usage_ab_body">Use the “A” and “B” buttons in the controls overlay to set the start and end of a loop range. Once both are set, the loop starts automatically.\n\nAfter being set, A and B each toggle independently. To move B, for example, tap “B” once to clear it, advance playback, then tap “B” again to set it at a new position. A behaves the same way.\n\nThe “Clear” button removes both A and B at once.</string>
+    <string name="usage_ab_body">Choose “A-B loop” from the cell’s “More” menu to show the “A” and “B” buttons above the seek bar. Press “A” at the start of the range and “B” at the end; the range then repeats.\n\n“Clear” removes the range, as does “Turn off A-B loop” in the “More” menu.</string>
     <string name="usage_sync_heading">Sync playback mode</string>
-    <string name="usage_sync_body">Toggle from the sync icon in the top bar. While on, play / pause / seek on any video applies to every cell at once. You can also have playback-speed changes sync via Settings.</string>
+    <string name="usage_sync_body">Toggle with “Sync” in the top bar. While on, play, pause, seek and skip on any video apply to all of them, and the time differences between the videos are kept. If a shorter video would run past its end, all videos stop at that point.\n\nTurn on “Sync playback speed” in Settings to apply speed changes to all videos too.</string>
     <string name="usage_solo_heading">Solo audio mode</string>
-    <string name="usage_solo_body">Toggle from the headphones icon in the top bar. While on, only one cell outputs audio at a time. A vertical drag on any other cell switches the audio source to that cell.</string>
+    <string name="usage_solo_body">Toggle with “Solo” in the top bar. While on, only one video plays sound.\n\nTo change which one, tap its cell to show the controls and press the speaker button at the top left. The cell playing sound has a coloured speaker button.</string>
     <string name="usage_speed_heading">Playback speed</string>
-    <string name="usage_speed_body">Tap “1.0x” in the controls overlay to choose between 0.25x and 2.0x. Each cell has its own setting.</string>
+    <string name="usage_speed_body">Tap “1.0x” in the controls to choose a speed from 0.25x to 2.0x. Each cell can have its own speed.</string>
     <string name="usage_resize_heading">Aspect ratio</string>
-    <string name="usage_resize_body">Use the display-mode icon in the controls overlay to switch between Fit / Zoom / Fill. Pick Zoom to remove black bars.</string>
+    <string name="usage_resize_body">Each press of “Display size” in the “More” menu switches between Fit, Zoom and Fill. Choose Zoom to remove black bars.</string>
     <string name="usage_preset_heading">Layout presets</string>
-    <string name="usage_preset_body">From the bookmark icon in the top bar, save the current setup with a name. Loading a preset restores the videos, layout, and per-cell settings together.</string>
+    <string name="usage_preset_body">Use “Presets” in the top bar to save the current setup with a name. Loading it restores the videos, the layout and the per-cell settings together.</string>
     <string name="usage_lock_heading">Lock screen</string>
-    <string name="usage_lock_body">Tap the lock icon in the top bar (next to the Settings icon) to enter lock mode. While locked, all taps, gestures, and the volume keys are blocked, preventing accidental input.\n\nTo unlock, long-press anywhere on the screen for about 1.5 seconds without moving your finger. If your finger slides the press is cancelled — keep firmly on a single spot.\n\nThe hardware power button can\'t be locked by Android, so for landscape use cover it physically with a phone stand if it\'s prone to being pressed.</string>
+    <string name="usage_lock_body">“Lock” in the top bar locks the screen. Taps, gestures and the volume keys are ignored, so nothing changes by accident in a pocket.\n\n“Locked. Press and hold to unlock” appears at the top. Tap the screen to hide it, tap again to show it. Press and hold (about 1.5 s) to unlock.</string>
 
     <!-- FAQ content -->
     <string name="faq_q_format">Q. The video doesn\'t play.</string>
@@ -158,19 +165,47 @@
     <string name="faq_q_stutter">Q. Playback stutters with 4 simultaneous videos.</string>
     <string name="faq_a_stutter">A. Depends on the bitrate of the videos and your device\'s CPU/GPU performance. Re-encoding the videos to lower resolution / bitrate makes playback smoother.</string>
     <string name="faq_q_seek">Q. Seeking is slow on large videos.</string>
-    <string name="faq_a_seek">A. The video\'s keyframes are sparsely placed. Turn on “Fast seek” in Settings to speed it up — seek positions snap to the nearest keyframe (a few seconds apart).</string>
+    <string name="faq_a_seek">A. The video\'s keyframes are sparsely placed. Turn on “Fast seek” in Settings to speed it up. Seek positions then snap to the nearest keyframe (a few seconds apart).</string>
     <string name="faq_q_io_contention">Q. Playback or seeking suddenly became extremely sluggish.</string>
     <string name="faq_a_io_contention">A. Other apps doing heavy file I/O in the background (copy / move / download / upload / cloud sync) saturate internal-storage read bandwidth and starve video playback. Larger video files are more affected.\n\nWait for those operations to finish, or close unused background apps from the recent-apps list to recover.</string>
     <string name="faq_q_preset">Q. After loading a preset, some videos are missing.</string>
     <string name="faq_a_preset">A. The video files were probably moved or deleted after the preset was saved. Either move them back to their original locations, or pick them again from their new locations.</string>
     <string name="faq_q_audio">Q. No audio.</string>
-    <string name="faq_a_audio">A. While Solo audio mode is on, only the cell labelled “♪ playing” outputs audio. Also check each cell\'s volume and your device\'s system volume.</string>
+    <string name="faq_a_audio">A. While Solo is on, only the cell whose speaker button is coloured plays sound. Also check each cell\'s volume and your device\'s volume.</string>
     <string name="faq_q_loop">Q. Videos automatically loop.</string>
     <string name="faq_a_loop">A. Turn off “Loop videos automatically” in Settings to stop at the end of each video. A/B loop is independent of this setting.</string>
     <string name="faq_q_oom">Q. The app crashes when adding 4 large videos.</string>
     <string name="faq_a_oom">A. Out of memory. Playing four 1080p high-bitrate videos simultaneously is tough on most devices. Re-encode them to roughly 720p before use.</string>
     <string name="faq_q_lock_release">Q. I can\'t unlock the lock screen.</string>
-    <string name="faq_a_lock_release">A. Unlocking requires a long-press of about 1.5 seconds anywhere on the screen, without moving your finger. If your finger slides, or you touch with a second finger, the press is cancelled — keep firmly on a single spot. A short tap or brief long-press won\'t unlock; this is intentional to prevent accidental unlocks.</string>
+    <string name="faq_a_lock_release">A. Unlocking requires a long-press of about 1.5 seconds anywhere on the screen, without moving your finger. If your finger slides, or you touch with a second finger, the press is cancelled. Keep firmly on a single spot. A short tap or brief long-press won\'t unlock; this is intentional to prevent accidental unlocks.</string>
     <string name="faq_q_reorder">Q. I want to reorder how the videos are displayed.</string>
-    <string name="faq_a_reorder">A. Long-press a cell (about 0.4 s) to lift it. Drag it onto the cell you want to swap with and release — the two videos swap instantly. Playback is not interrupted.</string>
+    <string name="faq_a_reorder">A. Long-press a cell (about 0.5 s) to lift it. Drag it onto the cell you want to swap with and release, and the two videos swap. Playback is not interrupted.</string>
+    <!-- Top menu short labels (icon + label buttons) -->
+    <string name="bar_play_all">Play all</string>
+    <string name="bar_pause_all">Pause all</string>
+    <string name="bar_clear_all">Clear</string>
+    <string name="bar_layout">Layout</string>
+    <string name="bar_sync">Sync</string>
+    <string name="bar_solo">Solo</string>
+    <string name="bar_presets">Presets</string>
+    <string name="bar_lock">Lock</string>
+    <string name="bar_settings">Settings</string>
+    <string name="missing_video_title">Video not found</string>
+    <string name="missing_video_body">It may have been deleted or moved. Tap to choose it again.</string>
+    <string name="picker_max_four">Up to 4 videos can be opened at once. The first 4 were loaded.</string>
+    <string name="action_replay_10">Back 10 seconds</string>
+    <string name="action_forward_10">Forward 10 seconds</string>
+    <string name="action_ab_loop">A-B loop</string>
+    <string name="action_ab_loop_off">Turn off A-B loop</string>
+    <string name="skip_back_label">-%1$d s</string>
+    <string name="skip_forward_label">+%1$d s</string>
+    <string name="notif_channel_update">App updates</string>
+    <string name="notif_channel_update_desc">Notice when a newer version is available on Google Play</string>
+    <string name="notif_update_available_title">Update available</string>
+    <string name="notif_update_available_body">A newer version of Simple Multi Player is available. Tap to update on Google Play.</string>
+    <!-- Billing feedback (2026-10-21) -->
+    <string name="billing_connecting">Connecting to Google Play…</string>
+    <string name="billing_unavailable">Couldn’t connect to Google Play. Check your connection and try again.</string>
+    <string name="restore_done">Purchase restored.</string>
+    <string name="restore_none">No purchase was found for this Google account.</string>
 </resources>

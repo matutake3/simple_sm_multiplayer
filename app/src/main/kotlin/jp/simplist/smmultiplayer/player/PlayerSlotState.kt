@@ -36,12 +36,18 @@ data class PlayerSlotState(
     val loopBMs: Long? = null,
     /** When true and both A/B are set with A < B, loop A↔B during playback. */
     val loopEnabled: Boolean = false,
+    /**
+     * The slot still points at a video that can no longer be opened (deleted,
+     * moved, or its read permission lost). The cell says so instead of
+     * staying black, which looked like the app had failed to load.
+     */
+    val missing: Boolean = false,
 )
 
 /**
  * The discrete playback speeds that the speed-picker UI cycles through.
  */
-val PlaybackSpeeds: List<Float> = listOf(0.25f, 0.5f, 1.0f, 1.5f, 2.0f)
+val PlaybackSpeeds: List<Float> = listOf(0.25f, 0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
 
 /**
  * Convenience constants for the subset of `AspectRatioFrameLayout` resize

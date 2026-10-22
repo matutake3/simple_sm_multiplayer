@@ -2,24 +2,25 @@ package jp.simplist.smmultiplayer.ui
 
 import android.content.res.Configuration
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -35,20 +36,30 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import jp.simplist.smmultiplayer.R
+import jp.simplist.smmultiplayer.data.Arrangement as LayoutArrangement
 import jp.simplist.smmultiplayer.ui.theme.Accent
 import jp.simplist.smmultiplayer.ui.theme.OverlayScrim
 import jp.simplist.smmultiplayer.ui.theme.PlayerEmptyBg
 
+/**
+ * The swipe-down top menu.
+ *
+ * Every button is an icon with a short label under it, in both orientations.
+ * Through 1.0.1 portrait showed icons only (labels needed 600dp of width), and
+ * "sync off" as a broken-chain icon meant nothing without its label.
+ *
+ * Corners are square on purpose: the Simplist series uses 0dp everywhere.
+ */
 @Composable
 fun TopBar(
     layoutMode: Int,
@@ -57,7 +68,7 @@ fun TopBar(
     isAnyPlaying: Boolean,
     onTogglePlayPause: () -> Unit,
     onClearAll: () -> Unit,
-    onLayoutChange: (Int) -> Unit,
+    onLayoutChange: (count: Int, arrangement: Int) -> Unit,
     onToggleSolo: () -> Unit,
     onToggleSync: () -> Unit,
     onOpenPresets: () -> Unit,
@@ -65,113 +76,109 @@ fun TopBar(
     onLock: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    arrangement: Int = LayoutArrangement.AUTO,
+    onInteraction: () -> Unit = {},
+    onPickerOpenChange: (Boolean) -> Unit = {},
 ) {
-    // Labels are only shown on tablet-class widths so the single-row of
-    // controls always fits on phone portrait/landscape.
     val configuration = LocalConfiguration.current
-    val showLabels = configuration.screenWidthDp >= 600
-    // In portrait we collapse the layout-selector to a single ▦ icon that
-    // pops a dropdown of 1〜4, otherwise the row 1 doesn't fit.
     val isPortrait = configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+    // Portrait: buttons share the full width. Landscape: fixed width, centred.
+    val buttonWidth: Dp? = if (isPortrait) null else 76.dp
+    val labelSize = if (isPortrait) 9.sp else 11.sp
+    var layoutPickerOpen by remember { mutableStateOf(false) }
+    val currentArr = LayoutArrangement.resolve(arrangement, layoutMode, isPortrait)
 
     Column(
         modifier = modifier
             .fillMaxWidth()
             .background(PlayerEmptyBg)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .padding(horizontal = 4.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        // Row 1: every control except the close button.
-        // Cluster all items in the centre by sandwiching them between two
-        // weight(1f) spacers — the leftover horizontal space splits evenly
-        // into the left and right margins. This keeps the rightmost ⚙
-        // Settings button safely away from the system gesture strip on the
-        // right edge in landscape, and centres the row in portrait too.
         Row(
-            modifier = Modifier.fillMaxWidth().height(36.dp),
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Spacer(Modifier.weight(1f))
-
-            // Combined play / pause toggle — icon flips based on whether any
-            // slot is currently playing. Single button keeps the row uncluttered.
             BarButton(
                 icon = if (isAnyPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                label = if (showLabels) {
-                    if (isAnyPlaying) stringResource(R.string.action_pause_all)
-                    else stringResource(R.string.action_play_all)
-                } else null,
+                label = stringResource(if (isAnyPlaying) R.string.bar_pause_all else R.string.bar_play_all),
+                width = buttonWidth, labelSize = labelSize,
                 onClick = onTogglePlayPause,
             )
             BarButton(
                 icon = Icons.Filled.DeleteSweep,
-                label = stringResource(R.string.action_clear_all).takeIf { showLabels },
+                label = stringResource(R.string.bar_clear_all),
+                width = buttonWidth, labelSize = labelSize,
                 onClick = onClearAll,
             )
-
-            if (isPortrait) {
-                LayoutDropdownButton(
-                    layoutMode = layoutMode,
-                    onLayoutChange = onLayoutChange,
-                )
-            } else {
-                // Landscape: 1-4 chips inline (no leading icon, tight padding).
-                Row(
-                    modifier = Modifier
-                        .background(OverlayScrim, RoundedCornerShape(6.dp))
-                        .padding(horizontal = 2.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    for (n in 1..4) {
-                        LayoutChip(
-                            n = n,
-                            selected = n == layoutMode,
-                            onClick = { onLayoutChange(n) },
-                        )
-                    }
-                }
-            }
-
             BarButton(
-                icon = if (syncPlayback) Icons.Filled.Sync else Icons.Filled.LinkOff,
-                label = stringResource(R.string.action_sync_playback).takeIf { showLabels },
-                onClick = onToggleSync,
+                diagram = { c -> LayoutDiagram(layoutMode, currentArr, 22.dp, 16.dp, c) },
+                label = stringResource(R.string.bar_layout),
+                width = buttonWidth, labelSize = labelSize,
+                highlight = layoutPickerOpen,
+                onClick = {
+                    layoutPickerOpen = !layoutPickerOpen
+                    onPickerOpenChange(layoutPickerOpen)
+                },
+            )
+            BarButton(
+                icon = Icons.Filled.Sync,
+                label = stringResource(R.string.bar_sync),
+                width = buttonWidth, labelSize = labelSize,
                 highlight = syncPlayback,
+                onClick = onToggleSync,
             )
             BarButton(
-                // Single icon for both states — highlight indicates ON.
-                // Headphones = "this is the audio source you're listening to".
-                // Avoids the previous VolumeOff/VolumeUp pair which read as
-                // "muted" on small screens.
                 icon = Icons.Filled.Headphones,
-                label = stringResource(R.string.action_solo_audio).takeIf { showLabels },
-                onClick = onToggleSolo,
+                label = stringResource(R.string.bar_solo),
+                width = buttonWidth, labelSize = labelSize,
                 highlight = soloAudio,
+                onClick = onToggleSolo,
             )
-            BarButton(icon = Icons.Filled.Bookmarks, label = null, onClick = onOpenPresets)
-            // Lock button is placed BEFORE Settings so that ⚙ Settings remains
-            // the rightmost button on Row 1.
-            BarButton(icon = Icons.Filled.Lock, label = null, onClick = onLock)
-            BarButton(icon = Icons.Filled.Settings, label = null, onClick = onOpenSettings)
-
-            Spacer(Modifier.weight(1f))
+            BarButton(
+                icon = Icons.Filled.Bookmarks,
+                label = stringResource(R.string.bar_presets),
+                width = buttonWidth, labelSize = labelSize,
+                onClick = onOpenPresets,
+            )
+            BarButton(
+                icon = Icons.Filled.Lock,
+                label = stringResource(R.string.bar_lock),
+                width = buttonWidth, labelSize = labelSize,
+                onClick = onLock,
+            )
+            BarButton(
+                icon = Icons.Filled.Settings,
+                label = stringResource(R.string.bar_settings),
+                width = buttonWidth, labelSize = labelSize,
+                onClick = onOpenSettings,
+            )
         }
 
-        // Row 2: full-width tappable bar to close the TopBar — anywhere on
-        // the bar acts as the close affordance, with the chevron centred for
-        // visual reinforcement.
-        Row(
+        if (layoutPickerOpen) {
+            LayoutPickerRow(
+                layoutMode = layoutMode,
+                currentArr = currentArr,
+                tileWidth = buttonWidth,
+                onPick = { count, arr ->
+                    onLayoutChange(count, arr)
+                    layoutPickerOpen = false
+                    onPickerOpenChange(false)
+                },
+            )
+        }
+
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(32.dp)
+                .height(28.dp)
                 .clickable(onClick = onClose),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
+            contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = Icons.Filled.KeyboardArrowUp,
-                contentDescription = null,
+                contentDescription = stringResource(R.string.action_close),
                 tint = Color.White,
                 modifier = Modifier.size(20.dp),
             )
@@ -180,120 +187,121 @@ fun TopBar(
 }
 
 @Composable
-private fun BarButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String?,
+private fun RowScope.BarButton(
+    label: String,
+    width: Dp?,
+    labelSize: TextUnit,
     onClick: () -> Unit,
+    icon: ImageVector? = null,
+    diagram: (@Composable (Color) -> Unit)? = null,
     highlight: Boolean = false,
-    modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = modifier
-            .background(
-                color = if (highlight) Accent.copy(alpha = 0.85f) else OverlayScrim,
-                shape = RoundedCornerShape(6.dp),
-            )
+    val fg = if (highlight) Color.Black else Color.White
+    Column(
+        modifier = (if (width != null) Modifier.width(width) else Modifier.weight(1f))
+            .height(52.dp)
+            .background(if (highlight) Accent else OverlayScrim)
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+            .padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = if (highlight) Color.Black else Color.White,
-            modifier = Modifier.size(18.dp),
-        )
-        if (label != null) {
-            Text(
-                text = label,
-                color = if (highlight) Color.Black else Color.White,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-            )
+        Box(Modifier.height(20.dp), contentAlignment = Alignment.Center) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(20.dp))
+            } else {
+                diagram?.invoke(fg)
+            }
         }
+        Text(
+            text = label,
+            color = fg,
+            fontSize = labelSize,
+            fontWeight = FontWeight.Medium,
+            // Tight tracking so 5-character Japanese labels ("プリセット")
+            // fit the narrow portrait columns without clipping.
+            letterSpacing = (-0.4).sp,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Clip,
+        )
     }
 }
 
-/**
- * Portrait-only collapsed layout selector: a single ▦ icon button (sized
- * identically to the other BarButtons) that pops a horizontal row of 1〜4
- * chips below itself.
- */
+/** The eight layouts the picker offers, in display order. */
+private val LayoutChoices: List<Pair<Int, Int>> = listOf(
+    1 to LayoutArrangement.AUTO,
+    2 to LayoutArrangement.COLUMNS,
+    2 to LayoutArrangement.ROWS,
+    3 to LayoutArrangement.COLUMNS,
+    3 to LayoutArrangement.ROWS,
+    4 to LayoutArrangement.GRID,
+    4 to LayoutArrangement.COLUMNS,
+    4 to LayoutArrangement.ROWS,
+)
+
 @Composable
-private fun LayoutDropdownButton(
+private fun LayoutPickerRow(
     layoutMode: Int,
-    onLayoutChange: (Int) -> Unit,
+    currentArr: Int,
+    tileWidth: Dp?,
+    onPick: (Int, Int) -> Unit,
 ) {
-    var menuOpen by remember { mutableStateOf(false) }
-    val density = LocalDensity.current
-    Box {
-        // Anchor button — exactly the same dimensions as a label-less BarButton
-        // (icon-only with horizontal=8.dp / vertical=5.dp padding, 18.dp icon).
-        Row(
-            modifier = Modifier
-                .background(OverlayScrim, RoundedCornerShape(6.dp))
-                .clickable { menuOpen = !menuOpen }
-                .padding(horizontal = 8.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = Icons.Filled.GridView,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-        if (menuOpen) {
-            Popup(
-                alignment = Alignment.TopStart,
-                onDismissRequest = { menuOpen = false },
-                // Place the popup just below the button (button height ~28dp +
-                // a 6dp gap looks balanced).
-                offset = IntOffset(
-                    x = 0,
-                    y = with(density) { 34.dp.toPx() }.toInt(),
-                ),
-                properties = PopupProperties(focusable = true),
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
+    ) {
+        for ((count, arr) in LayoutChoices) {
+            val selected = count == layoutMode && (count == 1 || arr == currentArr)
+            Box(
+                modifier = (if (tileWidth != null) Modifier.width(tileWidth) else Modifier.weight(1f))
+                    .height(44.dp)
+                    .background(OverlayScrim)
+                    // Selection is an outline, not a fill: a filled accent
+                    // tile hides the diagram drawn inside it.
+                    .then(if (selected) Modifier.border(2.dp, Accent) else Modifier)
+                    .clickable { onPick(count, arr) },
+                contentAlignment = Alignment.Center,
             ) {
-                Row(
-                    modifier = Modifier
-                        .background(PlayerEmptyBg, RoundedCornerShape(6.dp))
-                        .padding(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    for (n in 1..4) {
-                        LayoutChip(
-                            n = n,
-                            selected = n == layoutMode,
-                            onClick = {
-                                onLayoutChange(n)
-                                menuOpen = false
-                            },
-                        )
-                    }
-                }
+                LayoutDiagram(
+                    count = count,
+                    arrangement = arr,
+                    width = 30.dp,
+                    height = 22.dp,
+                    color = if (selected) Accent else Color.White,
+                )
             }
         }
     }
 }
 
+/** Small schematic of a layout: one outlined box per cell. */
 @Composable
-private fun LayoutChip(n: Int, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .background(
-                color = if (selected) Accent else Color.Transparent,
-                shape = RoundedCornerShape(4.dp),
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-    ) {
-        Text(
-            text = n.toString(),
-            color = if (selected) Color.Black else Color.White,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-        )
+fun LayoutDiagram(count: Int, arrangement: Int, width: Dp, height: Dp, color: Color) {
+    val gap = 2.dp
+    val cell: @Composable (Modifier) -> Unit = { m ->
+        Box(m.border(1.5.dp, color))
+    }
+    Box(Modifier.size(width, height)) {
+        when {
+            count <= 1 -> cell(Modifier.fillMaxSize())
+            count == 4 && arrangement == LayoutArrangement.GRID ->
+                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
+                    repeat(2) {
+                        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                            cell(Modifier.weight(1f).fillMaxHeight())
+                            cell(Modifier.weight(1f).fillMaxHeight())
+                        }
+                    }
+                }
+            arrangement == LayoutArrangement.COLUMNS ->
+                Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    repeat(count) { cell(Modifier.weight(1f).fillMaxHeight()) }
+                }
+            else ->
+                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
+                    repeat(count) { cell(Modifier.weight(1f).fillMaxWidth()) }
+                }
+        }
     }
 }

@@ -1,9 +1,15 @@
 package jp.simplist.smmultiplayer
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.activity.viewModels
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.core.view.WindowCompat
@@ -12,6 +18,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import jp.simplist.smmultiplayer.billing.BillingManager
 import jp.simplist.smmultiplayer.ui.PlayerApp
+import jp.simplist.smmultiplayer.update.ImmediateUpdateGate
 import jp.simplist.smmultiplayer.ui.theme.SimpleSmMultiplayerTheme
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
@@ -28,6 +35,13 @@ class MainActivity : ComponentActivity() {
     private val trialTick = mutableLongStateOf(0L)
 
     private lateinit var billing: BillingManager
+    private lateinit var updateGate: ImmediateUpdateGate
+
+    // Android 13+ needs runtime permission for the "update available" notice.
+    // Asked once; a refusal is respected (the in-app update still works).
+    private val notifPermission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { }
 
     /**
      * Cached "should-block-volume-keys" flag, refreshed from the ViewModel.
@@ -55,6 +69,8 @@ class MainActivity : ComponentActivity() {
             trialTick.longValue = trialTick.longValue + 1
         }
         billing.connect()
+        updateGate = ImmediateUpdateGate(this)
+        askNotificationPermissionOnce()
 
         // Keep blockVolumeKeys in sync with the ViewModel state. Combine of two
         // StateFlows means the latest of either flips the local cache.
@@ -78,8 +94,26 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         // Time-based trial state can change while the activity is paused
-        // (user crossed the 24h boundary). Re-pull on every resume.
+        // (user crossed the trial boundary). Re-pull on every resume.
         trialTick.longValue = trialTick.longValue + 1
+        // A newer version on Play opens Play's full-screen update first.
+        updateGate.check()
+    }
+
+    private fun askNotificationPermissionOnce() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        ) return
+        val prefs = getSharedPreferences(PREFS_APP, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_NOTIF_ASKED, false)) return
+        prefs.edit().putBoolean(KEY_NOTIF_ASKED, true).apply()
+        notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    private companion object {
+        const val PREFS_APP = "app_state"
+        const val KEY_NOTIF_ASKED = "notif_permission_asked"
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {

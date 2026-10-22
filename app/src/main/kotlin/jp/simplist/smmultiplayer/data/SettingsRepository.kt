@@ -27,6 +27,7 @@ class SettingsRepository(context: Context) {
     private val keySeekGesture = booleanPreferencesKey("seek_gesture")
     private val keyDisableVolumeKeys = booleanPreferencesKey("disable_volume_keys")
     private val keyLayoutMode = intPreferencesKey("layout_mode")
+    private val keyArrangement = intPreferencesKey("layout_arrangement")
     private val keySoloAudio = booleanPreferencesKey("solo_audio")
     private val keySoloIndex = intPreferencesKey("solo_index")
     private val keySyncPlayback = booleanPreferencesKey("sync_playback")
@@ -55,6 +56,9 @@ class SettingsRepository(context: Context) {
         ds.data.map { it[keyDisableVolumeKeys] ?: false }
     val layoutMode: Flow<Int> =
         ds.data.map { (it[keyLayoutMode] ?: 1).coerceIn(1, 4) }
+    /** See [jp.simplist.smmultiplayer.data.Arrangement]. */
+    val arrangement: Flow<Int> =
+        ds.data.map { Arrangement.sanitize(it[keyArrangement] ?: Arrangement.AUTO) }
     val soloAudio: Flow<Boolean> =
         ds.data.map { it[keySoloAudio] ?: false }
     val soloIndex: Flow<Int> =
@@ -84,6 +88,7 @@ class SettingsRepository(context: Context) {
     suspend fun setSeekGesture(v: Boolean) { ds.edit { it[keySeekGesture] = v } }
     suspend fun setDisableVolumeKeys(v: Boolean) { ds.edit { it[keyDisableVolumeKeys] = v } }
     suspend fun setLayoutMode(n: Int) { ds.edit { it[keyLayoutMode] = n.coerceIn(1, 4) } }
+    suspend fun setArrangement(a: Int) { ds.edit { it[keyArrangement] = Arrangement.sanitize(a) } }
     suspend fun setSoloAudio(v: Boolean) { ds.edit { it[keySoloAudio] = v } }
     suspend fun setSoloIndex(idx: Int) { ds.edit { it[keySoloIndex] = idx.coerceIn(0, 3) } }
     suspend fun setSyncPlayback(v: Boolean) { ds.edit { it[keySyncPlayback] = v } }

@@ -151,7 +151,9 @@ fun SettingsScreen(
                     stringResource(R.string.purchase_active)
                 state == TrialManager.State.ACTIVE -> {
                     val hours = trial.remainingHours().coerceAtLeast(0)
-                    if (hours > 0) {
+                    if (hours >= 24) {
+                        stringResource(R.string.trial_remaining_days, trial.remainingDays())
+                    } else if (hours > 0) {
                         stringResource(R.string.trial_remaining_hours, hours)
                     } else {
                         val mins = trial.remainingMinutes().coerceAtLeast(0)

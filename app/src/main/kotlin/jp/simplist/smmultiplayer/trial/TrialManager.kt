@@ -7,7 +7,7 @@ import jp.simplist.smmultiplayer.BuildConfig
 import java.util.concurrent.TimeUnit
 
 /**
- * Manages the 24-hour free trial lifecycle.
+ * Manages the 14-day free trial lifecycle (24 hours through 1.0.1).
  *
  * Persistence strategy (meets the "no reset on reinstall AND no reset on
  * clear-app-data" requirement):
@@ -30,7 +30,7 @@ import java.util.concurrent.TimeUnit
  *
  * State machine:
  *  - First launch  -> NOT_STARTED -> ensureStarted() -> ACTIVE
- *  - After 24h     -> ACTIVE -> EXPIRED
+ *  - After 14 days -> ACTIVE -> EXPIRED
  *  - After purchase -> ACTIVE/EXPIRED -> PURCHASED (permanent)
  */
 class TrialManager private constructor(context: Context) {
@@ -110,6 +110,9 @@ class TrialManager private constructor(context: Context) {
     fun remainingHours(): Int = TimeUnit.MILLISECONDS.toHours(remainingMillis()).toInt()
     fun remainingMinutes(): Int = TimeUnit.MILLISECONDS.toMinutes(remainingMillis()).toInt()
 
+    /** Whole days left, rounded up, so day one of a 14-day trial reads "14". */
+    fun remainingDays(): Int = ((remainingHours() + 23) / 24)
+
     fun isPurchased(): Boolean = purchasePrefs.getBoolean(KEY_PURCHASE_ACTIVE, false)
 
     /**
@@ -163,7 +166,7 @@ class TrialManager private constructor(context: Context) {
         private const val KEY_PURCHASE_ORDER_ID = "purchase_order_id"
         private const val KEY_PURCHASE_SINCE = "purchase_since_epoch_ms"
 
-        private val TRIAL_DURATION_MS = TimeUnit.HOURS.toMillis(24)
+        private val TRIAL_DURATION_MS = TimeUnit.DAYS.toMillis(14)
 
         @Volatile private var INSTANCE: TrialManager? = null
 

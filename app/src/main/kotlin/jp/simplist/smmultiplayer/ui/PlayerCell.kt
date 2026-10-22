@@ -1,5 +1,8 @@
 package jp.simplist.smmultiplayer.ui
 
+import android.os.SystemClock
+import jp.simplist.smmultiplayer.ui.theme.OverlayScrim
+
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.compose.animation.AnimatedVisibility
@@ -10,6 +13,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -20,6 +24,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AddCircle
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -59,7 +68,11 @@ import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
 
-private const val LONG_PRESS_MS: Long = 400L
+private const val LONG_PRESS_MS: Long = 550L
+private const val DOUBLE_TAP_MS: Long = 250L
+private const val SKIP_STREAK_MS: Long = 800L
+/** Double-tap / streak-tap step. Finer than the 10 s centre buttons (user request). */
+private const val DOUBLE_TAP_STEP_MS: Long = 5_000L
 
 /**
  * Vertical strip at the very top of the window (in dp) that is reserved for
@@ -99,6 +112,9 @@ fun PlayerCell(
     onSetLoopB: () -> Unit,
     onClearLoop: () -> Unit,
     onControlsVisibilityChange: (Boolean) -> Unit = {},
+    showFocusButton: Boolean = false,
+    isFocused: Boolean = false,
+    onToggleFocus: () -> Unit = {},
     /**
      * Long-press → drag-and-drop reorder hooks. Cell-local pointer position
      * is converted to window coordinates (`localPos + cellWindowOrigin`)
@@ -124,8 +140,9 @@ fun PlayerCell(
 
     // Auto-hide the overlay 3 s after the most recent interaction. Skipped
     // when the user has explicitly opted into "controls always visible".
-    LaunchedEffect(controlsVisible, interactionTick, controlsAlwaysVisible) {
-        if (controlsVisible && !controlsAlwaysVisible) {
+    var menuHold by remember { mutableStateOf(false) }
+    LaunchedEffect(controlsVisible, interactionTick, controlsAlwaysVisible, menuHold) {
+        if (controlsVisible && !controlsAlwaysVisible && !menuHold) {
             delay(3_000)
             controlsVisible = false
         }
@@ -153,7 +170,27 @@ fun PlayerCell(
         }
     }
 
-    val hasVideo = slot.uri != null
+    // Double-tap skip streak: side (-1 / +1), accumulated seconds, last tap time.
+    var skipStreakSide by remember { mutableIntStateOf(0) }
+    var skipStreakSec by remember { mutableIntStateOf(0) }
+    var skipStreakAt by remember { mutableStateOf(0L) }
+    val registerSkip: (Int, Long) -> Unit = { side, now ->
+        val continuing = now - skipStreakAt < SKIP_STREAK_MS && side == skipStreakSide
+        skipStreakSec = if (continuing) skipStreakSec + (DOUBLE_TAP_STEP_MS / 1000).toInt() else (DOUBLE_TAP_STEP_MS / 1000).toInt()
+        skipStreakSide = side
+        skipStreakAt = now
+        onSkip(side * DOUBLE_TAP_STEP_MS)
+    }
+    LaunchedEffect(skipStreakAt) {
+        if (skipStreakAt != 0L) {
+            delay(SKIP_STREAK_MS)
+            skipStreakSec = 0
+        }
+    }
+
+    // A slot whose file is gone behaves like an empty one (tap to pick) but
+    // says what happened instead of the plain "tap to choose" hint.
+    val hasVideo = slot.uri != null && !slot.missing
     // Read fresh slot values from inside long-lived pointerInput coroutines.
     val latestSlot by rememberUpdatedState(slot)
     val latestSoloAudio by rememberUpdatedState(soloAudio)
@@ -237,17 +274,27 @@ fun PlayerCell(
                     when (outcome) {
                         GestureOutcome.Cancel -> Unit
                         GestureOutcome.Tap -> {
-                            if (latestSoloAudio && !latestIsSoloTarget) {
-                                // Solo audio mode: tapping a non-target cell makes
-                                // it the audio source. Force-show controls so the
-                                // ♪ 音声中 chip on this cell becomes the visual
-                                // confirmation of the switch.
-                                onActivateSolo()
-                                if (!controlsVisible) controlsVisible = true
+                            // YouTube-style skipping: double-tap the left /
+                            // right half for -/+5 s; while that streak is
+                            // live, every further tap adds another 5 s.
+                            // A lone tap shows / hides the controls (it no
+                            // longer moves the solo audio; that is the
+                            // speaker button's job).
+                            val now = SystemClock.uptimeMillis()
+                            val side = if (down.position.x < size.width / 2f) -1 else 1
+                            if (now - skipStreakAt < SKIP_STREAK_MS) {
+                                registerSkip(side, now)
                             } else {
-                                controlsVisible = !controlsVisible
+                                val second = withTimeoutOrNull(DOUBLE_TAP_MS) { awaitFirstDown() }
+                                if (second != null) {
+                                    waitForUpOrCancellation()
+                                    val side2 = if (second.position.x < size.width / 2f) -1 else 1
+                                    registerSkip(side2, SystemClock.uptimeMillis())
+                                } else {
+                                    controlsVisible = !controlsVisible
+                                    markInteraction()
+                                }
                             }
-                            markInteraction()
                         }
                         GestureOutcome.VDrag -> {
                             // Suppress volume drag when the gesture started in
@@ -384,60 +431,79 @@ fun PlayerCell(
                 verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Icon(
-                    imageVector = Icons.Outlined.AddCircle,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(48.dp),
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = stringResource(R.string.empty_slot_hint),
-                    color = Color.White,
-                    fontSize = 13.sp,
-                )
-            }
-        }
-
-        // Solo audio chip — shown only with controls overlay (gated on tap),
-        // so the chip doesn't permanently clutter the screen.
-        AnimatedVisibility(
-            visible = soloAudio && hasVideo && effectivelyVisible,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.align(Alignment.TopStart),
-        ) {
-            Box(
-                modifier = Modifier
-                    .padding(8.dp)
-                    .background(
-                        color = if (isSoloTarget) Accent else Color.Black.copy(alpha = 0.6f),
-                        shape = RoundedCornerShape(6.dp),
+                if (slot.missing) {
+                    Icon(
+                        imageVector = Icons.Outlined.ErrorOutline,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(40.dp),
                     )
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-            ) {
-                Text(
-                    text = stringResource(
-                        if (isSoloTarget) R.string.solo_audio_active
-                        else R.string.solo_audio_muted,
-                    ),
-                    color = if (isSoloTarget) Color.Black else Color.White,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.missing_video_title),
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    slot.title?.let {
+                        Text(
+                            text = it,
+                            color = Color.White.copy(alpha = 0.7f),
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.missing_video_body),
+                        color = Color.White.copy(alpha = 0.85f),
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = stringResource(R.string.action_remove_video),
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .border(1.dp, Color.White.copy(alpha = 0.6f))
+                            .clickable(onClick = onClearVideo)
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Outlined.AddCircle,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(48.dp),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.empty_slot_hint),
+                        color = Color.White,
+                        fontSize = 13.sp,
+                    )
+                }
             }
         }
 
-        // Controls overlay
+        // Controls overlay (tap to show / hide).
         AnimatedVisibility(
             visible = hasVideo && effectivelyVisible,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.fillMaxSize(),
         ) {
+          // Decide compact from the cell's real size rather than the layout
+          // name: a 3-row portrait cell or a 1x4 column is as cramped as a
+          // 2x2 cell, and the full control set overlapped itself there.
+          BoxWithConstraints(Modifier.fillMaxSize()) {
+            val compactNow = isCompact || maxWidth < 280.dp || maxHeight < 320.dp
             PlayerControls(
                 slot = slot,
-                isCompact = isCompact,
+                isCompact = compactNow,
                 // Wrap each callback so any control press / drag resets the
                 // 3-second auto-hide timer rather than letting it expire while
                 // the user is actively interacting with the overlay.
@@ -451,7 +517,36 @@ fun PlayerCell(
                 onSetLoopA = { onSetLoopA(); markInteraction() },
                 onSetLoopB = { onSetLoopB(); markInteraction() },
                 onClearLoop = { onClearLoop(); markInteraction() },
+                soloAudio = soloAudio,
+                isSoloTarget = isSoloTarget,
+                onActivateSolo = { onActivateSolo(); markInteraction() },
+                showFocusButton = showFocusButton,
+                isFocused = isFocused,
+                onToggleFocus = { onToggleFocus(); markInteraction() },
+                onMenuOpenChange = { open -> menuHold = open; markInteraction() },
             )
+          }
+        }
+
+        // Double-tap skip feedback on the tapped side.
+        if (skipStreakSec > 0) {
+            Box(
+                modifier = Modifier
+                    .align(if (skipStreakSide < 0) Alignment.CenterStart else Alignment.CenterEnd)
+                    .padding(horizontal = 16.dp)
+                    .background(OverlayScrim)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+            ) {
+                Text(
+                    text = stringResource(
+                        if (skipStreakSide < 0) R.string.skip_back_label else R.string.skip_forward_label,
+                        skipStreakSec,
+                    ),
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
         }
 
         // Indicators (above everything)

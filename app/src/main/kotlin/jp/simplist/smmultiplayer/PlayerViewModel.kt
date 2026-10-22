@@ -15,6 +15,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
+import jp.simplist.smmultiplayer.data.Arrangement
 import jp.simplist.smmultiplayer.data.LayoutPreset
 import jp.simplist.smmultiplayer.data.PresetSlot
 import jp.simplist.smmultiplayer.data.SettingsRepository
@@ -150,6 +151,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             .stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val layoutMode: StateFlow<Int> =
         repo.layoutMode.stateIn(viewModelScope, SharingStarted.Eagerly, 1)
+    val arrangement: StateFlow<Int> =
+        repo.arrangement.stateIn(viewModelScope, SharingStarted.Eagerly, Arrangement.AUTO)
     val soloAudio: StateFlow<Boolean> =
         repo.soloAudio.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val soloIndex: StateFlow<Int> =
@@ -196,7 +199,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                         error,
                     )
                     if (sIdx >= 0) {
-                        updateSlot(sIdx) { it.copy(isPlaying = false, isReady = false) }
+                        // 2xxx = IO errors: file gone, unreadable, permission
+                        // revoked. Show it as a missing video, not a black cell.
+                        val gone = error.errorCode in 2000..2999
+                        updateSlot(sIdx) { it.copy(isPlaying = false, isReady = false, missing = it.missing || gone) }
                     }
                 }
             })
@@ -325,14 +331,42 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun setVideoUri(slotIndex: Int, uri: Uri, persist: Boolean = true) {
+    fun setVideoUri(
+        slotIndex: Int,
+        uri: Uri,
+        persist: Boolean = true,
+        fallbackTitle: String? = null,
+    ): Boolean {
         val player = playerOf(slotIndex)
+        // A preset or a restored session can point at a file the user has
+        // since deleted or moved. Detect that up front and mark the slot.
+        val readable = runCatching {
+            context.contentResolver.openFileDescriptor(uri, "r")?.use { true } ?: false
+        }.getOrDefault(false)
+        if (!readable) {
+            runCatching { player.stop(); player.clearMediaItems() }
+            updateSlot(slotIndex) {
+                it.copy(
+                    uri = uri,
+                    title = fallbackTitle ?: it.title,
+                    isPlaying = false,
+                    isReady = false,
+                    durationMs = 0,
+                    positionMs = 0,
+                    loopAMs = null,
+                    loopBMs = null,
+                    loopEnabled = false,
+                    missing = true,
+                )
+            }
+            return false
+        }
         runCatching {
             player.setMediaItem(MediaItem.fromUri(uri))
             player.prepare()
         }.onFailure {
             Log.e("PlayerViewModel", "Slot $slotIndex setMediaItem/prepare failed", it)
-            return
+            return false
         }
         // A fresh MediaItem invalidates any cached "stopped" state.
         isStopped[slotIndex] = false
@@ -345,6 +379,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 durationMs = 0,
                 positionMs = 0,
                 isReady = false,
+                missing = false,
                 // Loop bounds are tied to the previous video — drop them.
                 loopAMs = null,
                 loopBMs = null,
@@ -359,6 +394,27 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             }
             viewModelScope.launch { repo.setUri(slotIndex, uri.toString()) }
         }
+        return true
+    }
+
+    /**
+     * Load several picked videos at once: the tapped cell first, then empty
+     * cells, then the remaining cells after the tapped one. Grows the screen
+     * count so every loaded cell is visible. Returns the slots that were filled.
+     */
+    fun fillFromPicker(target: Int, uris: List<Uri>): Set<Int> {
+        if (uris.isEmpty() || target !in 0 until SLOT_COUNT) return emptySet()
+        val order = mutableListOf(target)
+        order += (0 until SLOT_COUNT).filter { it != target && _slots.value[it].uri == null }
+        order += (1 until SLOT_COUNT).map { (target + it) % SLOT_COUNT }.filter { it !in order }
+        val used = mutableSetOf<Int>()
+        uris.take(SLOT_COUNT).zip(order).forEach { (u, i) ->
+            setVideoUri(i, u)
+            used += i
+        }
+        val need = (used.maxOrNull() ?: 0) + 1
+        if (need > layoutMode.value) setLayoutMode(need)
+        return used
     }
 
     fun clearVideo(slotIndex: Int) {
@@ -526,17 +582,66 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         for (i in 0 until SLOT_COUNT) playerOf(i).pause()
     }
 
+    /** Cells that were playing when the file picker opened. */
+    private var playingBeforePicker: Set<Int> = emptySet()
+
+    fun rememberPlayingForPicker() {
+        playingBeforePicker = (0 until layoutMode.value)
+            .filter { _slots.value[it].uri != null && playerOf(it).isPlaying }
+            .toSet()
+    }
+
+    /** Resume what [rememberPlayingForPicker] saw playing, except [exclude]. */
+    fun resumeAfterPicker(exclude: Set<Int>) {
+        for (i in playingBeforePicker) {
+            if (i in exclude) continue
+            if (i < layoutMode.value && _slots.value[i].uri != null) playerOf(i).play()
+        }
+        playingBeforePicker = emptySet()
+    }
+
+    /**
+     * Move every visible, loaded cell by the same [deltaMs], keeping their
+     * relative offsets intact.
+     *
+     * The delta is first clamped to the range every cell can move without
+     * hitting its own start or end. Clamping each cell separately (the old
+     * behaviour) pinned the shorter videos at their ends while the longer ones
+     * kept going, and the offsets never came back.
+     */
+    private fun moveSyncedBy(deltaMs: Long) {
+        val mode = layoutMode.value
+        val targets = (0 until mode).filter { _slots.value[it].uri != null }
+        if (targets.isEmpty()) return
+        var lo = Long.MIN_VALUE
+        var hi = Long.MAX_VALUE
+        for (i in targets) {
+            val pp = playerOf(i)
+            val dur = pp.duration
+            val pos = pp.currentPosition.coerceAtLeast(0L)
+            lo = maxOf(lo, -pos)
+            if (dur > 0) hi = minOf(hi, dur - pos)
+        }
+        if (hi < lo) hi = lo
+        val delta = deltaMs.coerceIn(lo, hi)
+        for (i in targets) {
+            val pp = playerOf(i)
+            val dur = pp.duration
+            val raw = pp.currentPosition + delta
+            val target = if (dur > 0) raw.coerceIn(0L, dur) else raw.coerceAtLeast(0L)
+            pp.seekTo(target)
+            updateSlot(i) { it.copy(positionMs = target) }
+        }
+    }
+
     fun seekTo(slotIndex: Int, positionMs: Long) {
         if (syncPlayback.value) {
-            // Sync seek: all visible slots jump to the same absolute position
-            // (clamped per-slot so shorter videos cap at their own end).
-            val mode = layoutMode.value
-            for (i in 0 until mode) {
-                val pp = playerOf(i)
-                val target = positionMs.coerceIn(0L, pp.duration.coerceAtLeast(0L))
-                pp.seekTo(target)
-                updateSlot(i) { it.copy(positionMs = target) }
-            }
+            // Under sync the seek bar moves every cell by the same amount, the
+            // same way the skip buttons do. It used to jump every cell to the
+            // same absolute time, which silently threw away the offsets the
+            // user had lined the videos up with.
+            val source = playerOf(slotIndex)
+            moveSyncedBy(positionMs - source.currentPosition)
         } else {
             val p = playerOf(slotIndex)
             val target = positionMs.coerceIn(0L, p.duration.coerceAtLeast(0L))
@@ -547,16 +652,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun skipBy(slotIndex: Int, deltaMs: Long) {
         if (syncPlayback.value) {
-            // Sync skip: each slot advances by the same delta from its own
-            // position, preserving any pre-existing offsets between slots.
-            val mode = layoutMode.value
-            for (i in 0 until mode) {
-                val pp = playerOf(i)
-                val target = (pp.currentPosition + deltaMs)
-                    .coerceIn(0L, pp.duration.coerceAtLeast(0L))
-                pp.seekTo(target)
-                updateSlot(i) { it.copy(positionMs = target) }
-            }
+            moveSyncedBy(deltaMs)
         } else {
             val p = playerOf(slotIndex)
             val target = (p.currentPosition + deltaMs)
@@ -664,6 +760,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             id = LayoutPreset.newId(),
             name = name.trim().ifEmpty { defaultPresetName() },
             layoutMode = layoutMode.value,
+            arrangement = arrangement.value,
             soloAudio = soloAudio.value,
             soloIndex = soloIndex.value,
             slots = List(SLOT_COUNT) { i ->
@@ -725,6 +822,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             _slots.value = _slots.value.mapIndexed { i, s -> s.copy(playerIndex = i) }
             // Persist top-level settings.
             repo.setLayoutMode(preset.layoutMode)
+            repo.setArrangement(preset.arrangement)
             repo.setSoloAudio(preset.soloAudio)
             repo.setSoloIndex(preset.soloIndex)
             // Per-slot.
@@ -746,7 +844,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     playerOf(i).playbackParameters = PlaybackParameters(ps.playbackSpeed)
                 }
                 if (!ps.uri.isNullOrEmpty()) {
-                    runCatching { setVideoUri(i, Uri.parse(ps.uri), persist = true) }
+                    runCatching { setVideoUri(i, Uri.parse(ps.uri), persist = true, fallbackTitle = ps.title) }
                 } else {
                     repo.setUri(i, null)
                     updateSlot(i) { it.copy(uri = null, title = null) }
@@ -763,6 +861,14 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setLayoutMode(n: Int) {
         viewModelScope.launch { repo.setLayoutMode(n) }
+    }
+
+    /** Pick a screen count and how the cells are arranged in one step. */
+    fun setLayout(count: Int, arrangement: Int) {
+        viewModelScope.launch {
+            repo.setLayoutMode(count)
+            repo.setArrangement(arrangement)
+        }
     }
 
     fun toggleSoloAudio() {
