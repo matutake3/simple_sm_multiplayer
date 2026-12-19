@@ -11,10 +11,26 @@ class App : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // 診断ログ: 起動の印 (前回の終わり方を含む) を最初に残し、未捕捉例外を拾う。
+        val diag = jp.simplist.smmultiplayer.diagnostic.DiagnosticLogger.get(this)
+        diag.logProcessStart()
+        diag.installCrashHandler()
         TrialManager.initialize(this)
+        diag.logIfChanged("trial_state", TrialManager.get().state().name + "/" + TrialManager.get().canUsePlayback(),
+            "trial_state", "state" to TrialManager.get().state().name.lowercase(),
+            "can_play" to TrialManager.get().canUsePlayback(), "bypass" to TrialManager.get().isTrialBypass(),
+            "left_h" to TrialManager.get().remainingHours())
         createNotificationChannels()
         // Daily Play check that posts "update available" (1.0.2+).
         UpdateCheckWorker.schedule(this)
+    }
+
+    /** Memory pressure while four decoders run: the step before an OS kill. */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        jp.simplist.smmultiplayer.diagnostic.DiagnosticLogger.get(this).log(
+            "trim_memory", "level" to level,
+            "heap_mb" to Runtime.getRuntime().let { (it.totalMemory() - it.freeMemory()) / (1024 * 1024) })
     }
 
     private fun createNotificationChannels() {

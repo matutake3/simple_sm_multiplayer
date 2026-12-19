@@ -62,6 +62,7 @@ import jp.simplist.smmultiplayer.billing.BillingManager
 import jp.simplist.smmultiplayer.trial.TrialManager
 import jp.simplist.smmultiplayer.ui.theme.PlayerBg
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 
 private const val TOP_BAR_AUTO_HIDE_MS = 5_000L
@@ -159,6 +160,7 @@ fun PlayerApp(
     }
     val openVideoContract = remember { OpenVideoContract() }
     val appContext = LocalContext.current.applicationContext
+    val reportScope = androidx.compose.runtime.rememberCoroutineScope()
     val pickVideoLauncher = rememberLauncherForActivityResult(
         contract = openVideoContract,
     ) { uris ->
@@ -410,6 +412,11 @@ fun PlayerApp(
             onDisableVolumeKeys = { viewModel.setDisableVolumeKeys(it) },
             onOpenUsageGuide = { fullScreen = FullScreenOverlay.UsageGuide },
             onOpenFaq = { fullScreen = FullScreenOverlay.Faq },
+            onReportIssue = {
+                reportScope.launch {
+                    jp.simplist.smmultiplayer.diagnostic.ReportSender.share(appContext, viewModel.diagLines())
+                }
+            },
             onBack = { fullScreen = FullScreenOverlay.None },
         )
         FullScreenOverlay.UsageGuide -> UsageGuideScreen(
@@ -444,9 +451,21 @@ fun PlayerApp(
     // cannot interact with playback / settings until they purchase or close
     // the app. The dialog itself is non-cancelable.
     if (!canUsePlayback) {
+        LaunchedEffect(Unit) {
+            jp.simplist.smmultiplayer.diagnostic.DiagnosticLogger.get(appContext).log(
+                "unlock_dialog_shown", "trial" to TrialManager.get().state().name.lowercase())
+        }
         UnlockDialog(
             billing = billing,
             onCloseApp = onCloseApp,
+            // Settings is unreachable behind this modal, so the report button
+            // has to live here too: "I paid but it still says expired" is
+            // exactly the case we most need a log for.
+            onReportIssue = {
+                reportScope.launch {
+                    jp.simplist.smmultiplayer.diagnostic.ReportSender.share(appContext, viewModel.diagLines())
+                }
+            },
         )
     }
 }

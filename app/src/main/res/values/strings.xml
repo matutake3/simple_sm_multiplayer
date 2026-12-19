@@ -208,4 +208,8 @@
     <string name="billing_unavailable">Couldn’t connect to Google Play. Check your connection and try again.</string>
     <string name="restore_done">Purchase restored.</string>
     <string name="restore_none">No purchase was found for this Google account.</string>
+    <string name="settings_report_issue_title">Report a problem</string>
+    <string name="settings_report_browser_hint">Diagnostic log copied. Paste it into the field on the page that opened and send it. It contains no file names or video titles.</string>
+    <string name="settings_report_no_browser">No browser was found. Send the copied diagnostic log from another device.</string>
+    <string name="feedback_url" translatable="false">https://morphyca.com/product-feedback/</string>
 </resources>

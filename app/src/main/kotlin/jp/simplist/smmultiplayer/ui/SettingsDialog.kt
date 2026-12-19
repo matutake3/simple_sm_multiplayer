@@ -51,6 +51,7 @@ fun SettingsScreen(
     onDisableVolumeKeys: (Boolean) -> Unit,
     onOpenUsageGuide: () -> Unit,
     onOpenFaq: () -> Unit,
+    onReportIssue: () -> Unit,
     onBack: () -> Unit,
 ) {
     SettingsScaffold(
@@ -184,6 +185,11 @@ fun SettingsScreen(
             SettingsInfoRow(
                 title = stringResource(R.string.settings_app_version),
                 value = BuildConfig.VERSION_NAME,
+            )
+            // 不具合を報告: 報告文をクリップボードへ入れて投稿フォームを開く (アプリ自身は送らない)。
+            SettingsNavigationRow(
+                title = stringResource(R.string.settings_report_issue_title),
+                onClick = onReportIssue,
             )
 
             Spacer(modifier = Modifier.fillMaxWidth().height(24.dp))

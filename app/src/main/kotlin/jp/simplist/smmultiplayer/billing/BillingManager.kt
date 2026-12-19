@@ -55,7 +55,10 @@ class BillingManager(
     private val appCtx = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
 
+    private val diag = jp.simplist.smmultiplayer.diagnostic.DiagnosticLogger.get(context)
+
     private val purchaseListener = PurchasesUpdatedListener { result, purchases ->
+        diag.log("billing_purchase_result", "code" to result.responseCode, "count" to purchases?.size)
         if (result.responseCode == BillingClient.BillingResponseCode.OK && purchases != null) {
             for (p in purchases) handlePurchase(p)
         } else {
@@ -146,6 +149,7 @@ class BillingManager(
                     val act = ref.get()
                     if (act == null || act.isFinishing) return@withProductDetails
                     if (details == null) {
+                        diag.log("billing_launch", "result" to "no_product_details")
                         toast(R.string.billing_unavailable)
                         return@withProductDetails
                     }
@@ -159,6 +163,7 @@ class BillingManager(
                         )
                         .build()
                     val result = client.launchBillingFlow(act, params)
+                    diag.log("billing_launch", "code" to result.responseCode)
                     if (result.responseCode != BillingClient.BillingResponseCode.OK) {
                         if (BuildConfig.DEBUG) {
                             Log.w(TAG, "launchBillingFlow failed: ${result.responseCode} ${result.debugMessage}")
@@ -195,6 +200,7 @@ class BillingManager(
                         connecting = false
                         val ok = result.responseCode == BillingClient.BillingResponseCode.OK
                         connected = ok
+                        if (!ok) diag.log("billing_setup_failed", "code" to result.responseCode)
                         val run = if (ok) onConnected.toList() else onConnectFailed.toList()
                         onConnected.clear()
                         onConnectFailed.clear()
@@ -257,6 +263,7 @@ class BillingManager(
                 .build()
         ) { result, purchases ->
             if (result.responseCode != BillingClient.BillingResponseCode.OK) {
+                diag.log("billing_reconcile", "code" to result.responseCode, "user" to userInitiated)
                 if (userInitiated) toast(R.string.billing_unavailable)
                 return@queryPurchasesAsync
             }
@@ -268,9 +275,14 @@ class BillingManager(
                     handlePurchase(p)
                 }
             }
-            if (!foundActive && TrialManager.get().isPurchased()) {
+            val wasPurchased = TrialManager.get().isPurchased()
+            if (!foundActive && wasPurchased) {
                 TrialManager.get().clearPurchase()
             }
+            // On change only: this runs silently on every launch.
+            diag.logIfChanged("billing_reconcile", "$foundActive/$wasPurchased", "billing_reconcile",
+                "code" to 0, "found_active" to foundActive, "was_purchased" to wasPurchased,
+                "cleared" to (!foundActive && wasPurchased), "user" to userInitiated)
             if (userInitiated) {
                 toast(if (foundActive) R.string.restore_done else R.string.restore_none)
             }
@@ -285,6 +297,7 @@ class BillingManager(
         // and calling back each time showed "purchase complete" on every open.
         val wasPurchased = TrialManager.get().isPurchased()
         TrialManager.get().markPurchased(purchase.purchaseToken, purchase.orderId)
+        if (!wasPurchased) diag.log("purchase_unlocked", "acknowledged" to purchase.isAcknowledged)
         if (!wasPurchased) main.post { onPurchaseSuccess() }
         if (!purchase.isAcknowledged) {
             client.acknowledgePurchase(
@@ -292,6 +305,10 @@ class BillingManager(
                     .setPurchaseToken(purchase.purchaseToken)
                     .build()
             ) { ackResult ->
+                if (ackResult.responseCode != BillingClient.BillingResponseCode.OK) {
+                    // Unacknowledged purchases are refunded by Play after 3 days.
+                    diag.log("billing_ack_failed", "code" to ackResult.responseCode)
+                }
                 if (ackResult.responseCode != BillingClient.BillingResponseCode.OK &&
                     BuildConfig.DEBUG
                 ) {

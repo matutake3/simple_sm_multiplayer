@@ -31,6 +31,7 @@ import jp.simplist.smmultiplayer.billing.BillingManager
 fun UnlockDialog(
     billing: BillingManager,
     onCloseApp: () -> Unit,
+    onReportIssue: () -> Unit,
 ) {
     val context = LocalContext.current
     val activity = context as? Activity
@@ -50,6 +51,9 @@ fun UnlockDialog(
                 Spacer(Modifier.height(8.dp))
                 TextButton(onClick = { billing.queryPurchasesOnce() }) {
                     Text(stringResource(R.string.purchase_restore))
+                }
+                TextButton(onClick = onReportIssue) {
+                    Text(stringResource(R.string.settings_report_issue_title))
                 }
             }
         },

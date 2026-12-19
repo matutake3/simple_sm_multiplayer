@@ -93,6 +93,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Trial state on change only (this runs on every resume). The line
+        // says why playback is blocked when the unlock dialog shows.
+        val trial = jp.simplist.smmultiplayer.trial.TrialManager.get()
+        jp.simplist.smmultiplayer.diagnostic.DiagnosticLogger.get(this).logIfChanged(
+            "trial_state", trial.state().name + "/" + trial.canUsePlayback(), "trial_state",
+            "state" to trial.state().name.lowercase(), "can_play" to trial.canUsePlayback(),
+            "bypass" to trial.isTrialBypass(), "left_h" to trial.remainingHours())
         // Time-based trial state can change while the activity is paused
         // (user crossed the trial boundary). Re-pull on every resume.
         trialTick.longValue = trialTick.longValue + 1
