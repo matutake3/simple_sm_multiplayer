@@ -33,8 +33,8 @@ android {
         // 0.2.0 / 2 — 24h トライアル + IAP 永続解除、再インストール対策
         // (Auto Backup + SSAID hash + firstInstallTime)、英語ローカライズを追加。
         // セルのコントロールオーバーレイがスキップボタンで消える不具合を修正。
-        versionCode = 5
-        versionName = "1.0.2"
+        versionCode = 6
+        versionName = "1.0.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
