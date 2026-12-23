@@ -88,7 +88,8 @@ class UpdateCheckWorker(
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))
                 .setContentIntent(tap)
                 .setAutoCancel(true)
-                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .setOnlyAlertOnce(true)
                 .build()
             try {
                 // Same id every time: a newer available version replaces the

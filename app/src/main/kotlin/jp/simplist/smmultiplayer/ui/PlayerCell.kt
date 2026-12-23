@@ -197,6 +197,9 @@ fun PlayerCell(
     val latestIsSoloTarget by rememberUpdatedState(isSoloTarget)
     val latestVolumeGesture by rememberUpdatedState(volumeGestureEnabled)
     val latestSeekGesture by rememberUpdatedState(seekGestureEnabled)
+    // Swapping cells hands this cell a different player without restarting
+    // the gesture coroutine, so read the current one, not the first.
+    val latestPlayer by rememberUpdatedState(player)
     // Reorder callbacks change every parent composition (their closures pull
     // grid-level drag state). pointerInput keeps the same coroutine across
     // recompositions, so we MUST forward through rememberUpdatedState —
@@ -340,7 +343,7 @@ fun PlayerCell(
                         GestureOutcome.HDrag -> {
                             // Horizontal drag → seek scrub. Snapshot the start
                             // position from the player itself (not stale slot.positionMs).
-                            val dragStartPosMs = player.currentPosition
+                            val dragStartPosMs = latestPlayer.currentPosition
                             while (true) {
                                 val event = awaitPointerEvent()
                                 val change = event.changes

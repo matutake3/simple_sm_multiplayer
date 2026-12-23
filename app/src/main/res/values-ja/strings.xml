@@ -209,6 +209,6 @@
     <string name="restore_done">購入を復元しました。</string>
     <string name="restore_none">この Google アカウントでの購入は見つかりませんでした。</string>
     <string name="settings_report_issue_title">不具合を報告</string>
-    <string name="settings_report_browser_hint">診断ログをコピーしました。開いたページの欄に貼り付けて送信してください。ファイル名や動画のタイトルは含みません。</string>
-    <string name="settings_report_no_browser">ブラウザが見つかりませんでした。コピーした診断ログを別の端末で送ってください。</string>
+    <string name="settings_report_browser_hint">送る内容をコピーしました。開いたページの欄に貼り付けて送ってください。ファイル名や動画のタイトルは含みません。</string>
+    <string name="settings_report_no_browser">ブラウザが見つかりませんでした。コピーした内容を別の端末から送ってください。</string>
 </resources>

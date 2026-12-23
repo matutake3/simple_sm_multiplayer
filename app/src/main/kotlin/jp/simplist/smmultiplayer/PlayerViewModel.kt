@@ -25,6 +25,7 @@ import jp.simplist.smmultiplayer.diagnostic.DiagnosticLogger
 import jp.simplist.smmultiplayer.diagnostic.UriDiag
 import jp.simplist.smmultiplayer.player.PlayerSlotState
 import jp.simplist.smmultiplayer.player.ResizeMode
+import jp.simplist.smmultiplayer.trial.TrialManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -94,6 +95,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private val players: List<ExoPlayer> = List(SLOT_COUNT) {
         ExoPlayer.Builder(context)
             .setLoadControl(sharedLoadControl)
+            // Headphones unplugged / Bluetooth dropped: pause instead of
+            // carrying on out of the phone speaker.
+            .setHandleAudioBecomingNoisy(true)
             .build()
             .apply {
                 playWhenReady = false
@@ -130,6 +134,13 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
      */
     private val cachedPositions = LongArray(SLOT_COUNT) { 0L }
     private val isStopped = BooleanArray(SLOT_COUNT) { false }
+
+    /**
+     * Bumped whenever a cell starts loading or is cleared. Loading looks the
+     * file up off the main thread, so a load that finds a newer one started
+     * meanwhile drops its result instead of overwriting it.
+     */
+    private val loadGen = IntArray(SLOT_COUNT)
 
     /**
      * Tracks which slots currently show their on-cell controls overlay. Position
@@ -271,7 +282,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         // Restore persisted URIs, resize modes and playback speeds.
         viewModelScope.launch {
             data class Saved(val uri: String?, val resizeMode: Int, val speed: Float)
+            var savedLayout = 1
             val saved = withContext(Dispatchers.IO) {
+                savedLayout = repo.layoutMode.first()
                 (0 until SLOT_COUNT).map { i ->
                     Saved(
                         uri = repo.savedUri(i).first(),
@@ -290,8 +303,13 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                         playerOf(i).playbackParameters = PlaybackParameters(s.speed)
                     }
                 }
-                if (!s.uri.isNullOrEmpty()) {
-                    runCatching { setVideoUri(i, Uri.parse(s.uri), persist = false, src = "restore") }
+                // Skip a cell the user already filled or cleared while this
+                // was reading (e.g. a pick delivered right after a restart).
+                if (!s.uri.isNullOrEmpty() && loadGen[i] == 0) {
+                    // Cells hidden by the screen count only remember the video;
+                    // ensurePrepared loads it when they are shown.
+                    val visible = i < maxOf(savedLayout, layoutMode.value)
+                    runCatching { setVideoUri(i, Uri.parse(s.uri), persist = false, src = "restore", prepareNow = visible) }
                         .onFailure { diag.logError("slot_load_exception", it, "slot" to i, "src" to "restore") }
                 }
             }
@@ -392,21 +410,37 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun setVideoUri(
+    suspend fun setVideoUri(
         slotIndex: Int,
         uri: Uri,
         persist: Boolean = true,
         fallbackTitle: String? = null,
         src: String = "picker",
+        prepareNow: Boolean = true,
     ): Boolean {
-        val player = playerOf(slotIndex)
-        val pIdx = _slots.value[slotIndex].playerIndex
-        resetLoadDiag(pIdx, src)
+        val gen = ++loadGen[slotIndex]
         // A preset or a restored session can point at a file the user has
         // since deleted or moved. Detect that up front and mark the slot.
         // The exception class tells which: SecurityException = the read
         // permission is gone, FileNotFoundException = deleted or moved.
-        val open = UriDiag.openCheck(context, uri)
+        // A cloud provider (Drive etc.) may fetch the file before answering,
+        // so these lookups run off the main thread.
+        data class Probe(val open: String, val persisted: Boolean, val mime: String?, val title: String?)
+        val probe = withContext(Dispatchers.IO) {
+            val open = UriDiag.openCheck(context, uri)
+            Probe(
+                open = open,
+                persisted = UriDiag.persisted(context, uri),
+                mime = runCatching { context.contentResolver.getType(uri) }.getOrNull(),
+                title = if (open == "ok") queryDisplayName(uri) else null,
+            )
+        }
+        // A newer load or a clear for this cell started meanwhile: it wins.
+        if (gen != loadGen[slotIndex]) return false
+        val player = playerOf(slotIndex)
+        val pIdx = _slots.value[slotIndex].playerIndex
+        resetLoadDiag(pIdx, src)
+        val open = probe.open
         val readable = open == "ok"
         diag.log(
             "slot_load",
@@ -414,9 +448,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             "player" to pIdx,
             "src" to src,
             "kind" to UriDiag.kind(uri),
-            "grant" to if (UriDiag.persisted(context, uri)) "persisted" else "none",
+            "grant" to if (probe.persisted) "persisted" else "none",
             "open" to open,
-            "mime" to runCatching { context.contentResolver.getType(uri) }.getOrNull(),
+            "mime" to probe.mime,
+            "hidden" to !prepareNow,
         )
         if (!readable) {
             lastError[pIdx] = "unopenable:$open"
@@ -438,18 +473,24 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             }
             return false
         }
-        runCatching {
-            player.setMediaItem(MediaItem.fromUri(uri))
-            player.prepare()
-        }.onFailure {
-            Log.e("PlayerViewModel", "Slot $slotIndex setMediaItem/prepare failed", it)
-            diag.logError("slot_prepare_failed", it, "slot" to slotIndex, "src" to src)
-            return false
+        if (prepareNow) {
+            runCatching {
+                player.setMediaItem(MediaItem.fromUri(uri))
+                player.prepare()
+            }.onFailure {
+                Log.e("PlayerViewModel", "Slot $slotIndex setMediaItem/prepare failed", it)
+                diag.logError("slot_prepare_failed", it, "slot" to slotIndex, "src" to src)
+                return false
+            }
+            // A fresh MediaItem invalidates any cached "stopped" state.
+            isStopped[slotIndex] = false
+        } else {
+            // Hidden cell: hold no decoder until it is shown (ensurePrepared).
+            runCatching { player.stop(); player.clearMediaItems() }
+            isStopped[slotIndex] = true
         }
-        // A fresh MediaItem invalidates any cached "stopped" state.
-        isStopped[slotIndex] = false
         cachedPositions[slotIndex] = 0L
-        val title = queryDisplayName(uri)
+        val title = probe.title
         updateSlot(slotIndex) {
             it.copy(
                 uri = uri,
@@ -476,9 +517,40 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 diag.log("grant_failed", "slot" to slotIndex, "src" to src, "kind" to UriDiag.kind(uri),
                     "err" to it.javaClass.simpleName, "grants" to UriDiag.persistedCount(context))
             }
-            viewModelScope.launch { repo.setUri(slotIndex, uri.toString()) }
+            viewModelScope.launch {
+                repo.setUri(slotIndex, uri.toString())
+                releaseUnusedGrants()
+            }
         }
         return true
+    }
+
+    /**
+     * Give back lasting read grants no cell or preset refers to any more. The
+     * OS caps how many an app may hold and silently drops the oldest past
+     * that, which made old presets' videos show as missing.
+     */
+    private fun releaseUnusedGrants() {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val cr = context.contentResolver
+                // Snapshot the grants first: a grant taken after this point
+                // belongs to a cell already updated, which is read below.
+                val held = cr.persistedUriPermissions
+                if (held.isEmpty()) return@runCatching
+                val keep = repo.referencedUris()?.toHashSet() ?: return@runCatching
+                _slots.value.forEach { s -> s.uri?.let { keep += it.toString() } }
+                var released = 0
+                for (perm in held) {
+                    if (perm.uri.toString() in keep) continue
+                    runCatching {
+                        cr.releasePersistableUriPermission(perm.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        released++
+                    }
+                }
+                if (released > 0) diag.log("grants_released", "n" to released, "left" to held.size - released)
+            }.onFailure { diag.logError("grants_release_failed", it) }
+        }
     }
 
     /**
@@ -493,9 +565,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         order += (1 until SLOT_COUNT).map { (target + it) % SLOT_COUNT }.filter { it !in order }
         val used = mutableSetOf<Int>()
         diag.log("picker_result", "target" to target, "picked" to uris.size)
-        uris.take(SLOT_COUNT).zip(order).forEach { (u, i) ->
-            setVideoUri(i, u, src = "picker")
-            used += i
+        val picks = uris.take(SLOT_COUNT).zip(order)
+        picks.forEach { (_, i) -> used += i }
+        viewModelScope.launch {
+            picks.forEach { (u, i) -> setVideoUri(i, u, src = "picker") }
         }
         val need = (used.maxOrNull() ?: 0) + 1
         if (need > layoutMode.value) setLayoutMode(need)
@@ -504,6 +577,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearVideo(slotIndex: Int) {
         diag.log("slot_clear", "slot" to slotIndex)
+        loadGen[slotIndex]++
         // Preserve the post-reorder playerIndex assignment so that clearing
         // a swapped slot doesn't undo the visual mapping.
         val pIdx = _slots.value[slotIndex].playerIndex
@@ -521,6 +595,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             repo.setUri(slotIndex, null)
             repo.setPlaybackSpeed(slotIndex, 1f)
+            releaseUnusedGrants()
         }
     }
 
@@ -642,9 +717,35 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Free trial over and not bought: nothing may start playing. */
+    private fun playbackBlocked(): Boolean = !TrialManager.get().canUsePlayback()
+
+    /**
+     * Start a cell. After a playback error the player sits idle and play()
+     * alone does nothing, so prepare it again (it keeps its position). At the
+     * end with auto-loop off, play() doesn't rewind, so go back to the start
+     * (or to A of an active A-B loop).
+     */
+    private fun startSlot(slotIndex: Int) {
+        val p = playerOf(slotIndex)
+        runCatching {
+            when (p.playbackState) {
+                Player.STATE_IDLE -> if (p.mediaItemCount > 0 && !isStopped[slotIndex]) p.prepare()
+                Player.STATE_ENDED -> {
+                    val s = _slots.value[slotIndex]
+                    val a = s.loopAMs
+                    p.seekTo(if (s.loopEnabled && a != null) a else 0L)
+                }
+                else -> Unit
+            }
+        }.onFailure { diag.logError("slot_restart_failed", it, "slot" to slotIndex) }
+        p.play()
+    }
+
     fun togglePlay(slotIndex: Int) {
         val p = playerOf(slotIndex)
         val nowPlaying = p.isPlaying
+        if (!nowPlaying && playbackBlocked()) return
         diag.log("play_toggle", "slot" to slotIndex, "to" to if (nowPlaying) "pause" else "play",
             "state" to p.playbackState, "sync" to syncPlayback.value)
         if (syncPlayback.value) {
@@ -654,18 +755,19 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             for (i in 0 until mode) {
                 val pp = playerOf(i)
                 if (_slots.value[i].uri == null) continue
-                if (nowPlaying) pp.pause() else pp.play()
+                if (nowPlaying) pp.pause() else startSlot(i)
             }
         } else {
-            if (nowPlaying) p.pause() else p.play()
+            if (nowPlaying) p.pause() else startSlot(slotIndex)
         }
     }
 
     fun playAll() {
+        if (playbackBlocked()) return
         val mode = layoutMode.value
         diag.log("play_all", "count" to mode)
         for (i in 0 until mode) {
-            if (_slots.value[i].uri != null) playerOf(i).play()
+            if (_slots.value[i].uri != null) startSlot(i)
         }
     }
 
@@ -684,6 +786,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Resume what [rememberPlayingForPicker] saw playing, except [exclude]. */
     fun resumeAfterPicker(exclude: Set<Int>) {
+        if (playbackBlocked()) {
+            playingBeforePicker = emptySet()
+            return
+        }
         for (i in playingBeforePicker) {
             if (i in exclude) continue
             if (i < layoutMode.value && _slots.value[i].uri != null) playerOf(i).play()
@@ -879,6 +985,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val updated = presets.value.filterNot { it.id == id }
             repo.setPresetsJson(updated.toJsonArray().toString())
+            releaseUnusedGrants()
         }
     }
 
@@ -942,13 +1049,20 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     playerOf(i).playbackParameters = PlaybackParameters(ps.playbackSpeed)
                 }
                 if (!ps.uri.isNullOrEmpty()) {
-                    runCatching { setVideoUri(i, Uri.parse(ps.uri), persist = true, fallbackTitle = ps.title, src = "preset") }
-                        .onFailure { diag.logError("slot_load_exception", it, "slot" to i, "src" to "preset") }
+                    // Saved even if the file no longer opens, so the next launch
+                    // shows it missing too instead of the cell's previous video.
+                    repo.setUri(i, ps.uri)
+                    runCatching {
+                        setVideoUri(i, Uri.parse(ps.uri), persist = true, fallbackTitle = ps.title, src = "preset",
+                            prepareNow = i < preset.layoutMode)
+                    }.onFailure { diag.logError("slot_load_exception", it, "slot" to i, "src" to "preset") }
                 } else {
+                    loadGen[i]++
                     repo.setUri(i, null)
-                    updateSlot(i) { it.copy(uri = null, title = null) }
+                    updateSlot(i) { it.copy(uri = null, title = null, missing = false) }
                 }
             }
+            releaseUnusedGrants()
         }
     }
 

@@ -119,7 +119,7 @@
     <string name="setting_seek_gesture">Horizontal drag to seek</string>
     <string name="setting_seek_gesture_summary">Drag left or right on a cell to scrub the timeline</string>
     <string name="setting_disable_volume_keys">Disable volume keys</string>
-    <string name="setting_disable_volume_keys_summary">Stop the hardware volume buttons from changing volume while the app is in foreground</string>
+    <string name="setting_disable_volume_keys_summary">The phone\'s volume buttons don\'t change the volume while this app is on screen</string>
     <string name="action_lock">Lock screen</string>
     <string name="action_unlock_hint">Locked. Press and hold to unlock</string>
 
@@ -209,7 +209,7 @@
     <string name="restore_done">Purchase restored.</string>
     <string name="restore_none">No purchase was found for this Google account.</string>
     <string name="settings_report_issue_title">Report a problem</string>
-    <string name="settings_report_browser_hint">Diagnostic log copied. Paste it into the field on the page that opened and send it. It contains no file names or video titles.</string>
-    <string name="settings_report_no_browser">No browser was found. Send the copied diagnostic log from another device.</string>
+    <string name="settings_report_browser_hint">The details were copied. Paste them into the box on the page that opens and send. File names and video titles are not included.</string>
+    <string name="settings_report_no_browser">No browser was found. Send the copied details from another device.</string>
     <string name="feedback_url" translatable="false">https://morphyca.com/product-feedback/</string>
 </resources>

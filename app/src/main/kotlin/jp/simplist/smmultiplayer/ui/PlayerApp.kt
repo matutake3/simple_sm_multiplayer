@@ -35,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -81,7 +82,17 @@ fun PlayerApp(
     // Re-evaluate trial entitlement whenever MainActivity bumps the tick
     // (onResume / purchase callback). canUsePlayback() is cheap (SharedPreferences).
     val tick by trialTick
-    val canUsePlayback = remember(tick) { TrialManager.get().canUsePlayback() }
+    // Bumped when the free trial runs out while the app stays open, so the
+    // check doesn't wait for the next onResume.
+    var expiryTick by remember { mutableIntStateOf(0) }
+    val canUsePlayback = remember(tick, expiryTick) { TrialManager.get().canUsePlayback() }
+    LaunchedEffect(tick, expiryTick) {
+        val tm = TrialManager.get()
+        if (canUsePlayback && !tm.isTrialBypass() && tm.state() == TrialManager.State.ACTIVE) {
+            delay(tm.remainingMillis() + 1_000L)
+            expiryTick++
+        }
+    }
 
     val slots by viewModel.slots.collectAsStateWithLifecycle()
     val layoutMode by viewModel.layoutMode.collectAsStateWithLifecycle()
@@ -107,7 +118,9 @@ fun PlayerApp(
     var fullScreen by remember { mutableStateOf<FullScreenOverlay>(FullScreenOverlay.None) }
     var presetsOpen by remember { mutableStateOf(false) }
     var clearAllConfirmOpen by remember { mutableStateOf(false) }
-    var pickerForSlot by remember { mutableStateOf<Int?>(null) }
+    // Saveable: the OS may end the process while the picker is open, and the
+    // result must still know which cell it was for.
+    var pickerForSlot by rememberSaveable { mutableStateOf<Int?>(null) }
     // Cell enlarged to the whole screen via its focus button; null = normal grid.
     var focusedIndex by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(layoutMode, arrangement) { focusedIndex = null }
@@ -452,6 +465,8 @@ fun PlayerApp(
     // the app. The dialog itself is non-cancelable.
     if (!canUsePlayback) {
         LaunchedEffect(Unit) {
+            // The trial can run out mid-playback; stop what is playing.
+            viewModel.pauseAll()
             jp.simplist.smmultiplayer.diagnostic.DiagnosticLogger.get(appContext).log(
                 "unlock_dialog_shown", "trial" to TrialManager.get().state().name.lowercase())
         }

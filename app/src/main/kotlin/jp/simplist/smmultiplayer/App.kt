@@ -36,11 +36,15 @@ class App : Application() {
     private fun createNotificationChannels() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = getSystemService(NotificationManager::class.java) ?: return
+        // Update notices are silent: the daily check runs at whatever hour the
+        // WorkManager slot lands on. A channel's importance can't be lowered
+        // once created, hence a new id; the old sounding channel is removed.
+        nm.deleteNotificationChannel(CHANNEL_UPDATE_LEGACY)
         nm.createNotificationChannel(
             NotificationChannel(
                 CHANNEL_UPDATE,
                 getString(R.string.notif_channel_update),
-                NotificationManager.IMPORTANCE_DEFAULT,
+                NotificationManager.IMPORTANCE_LOW,
             ).apply {
                 description = getString(R.string.notif_channel_update_desc)
             },
@@ -48,6 +52,7 @@ class App : Application() {
     }
 
     companion object {
-        const val CHANNEL_UPDATE = "update"
+        const val CHANNEL_UPDATE = "update_silent"
+        private const val CHANNEL_UPDATE_LEGACY = "update"
     }
 }

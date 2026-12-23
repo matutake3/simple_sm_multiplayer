@@ -26,6 +26,9 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -52,7 +55,10 @@ fun SettingsScaffold(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(PlayerBg),
+            .background(PlayerBg)
+            // Be a touch target so taps on the bar (outside the back button)
+            // don't fall through to the video cells underneath.
+            .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false) } },
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             Row(

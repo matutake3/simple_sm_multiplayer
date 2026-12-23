@@ -2,20 +2,70 @@ package jp.simplist.smmultiplayer.data
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import jp.simplist.smmultiplayer.diagnostic.DiagnosticLogger
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.retryWhen
+import java.io.IOException
 
-private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
+// A file left half-written (power cut mid-write) would otherwise throw on every
+// read and keep the app from opening until its data is cleared.
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "settings",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+)
 
 class SettingsRepository(context: Context) {
-    private val ds: DataStore<Preferences> = context.applicationContext.dataStore
+    private val diag = DiagnosticLogger.get(context.applicationContext)
+    private val store: DataStore<Preferences> = context.applicationContext.dataStore
+
+    /**
+     * Reads fall back to defaults on a disk error instead of crashing the collector,
+     * then keep re-reading. A plain catch would end the flow there, freezing every
+     * stateIn value at its default for the rest of the process; a later savePreset
+     * would then write `[] + preset` over the presets still on disk.
+     * Defaults are emitted only if nothing was read yet, so one-shot first() callers
+     * don't hang and a good value already shown is never replaced by empty.
+     */
+    private val data: Flow<Preferences> = flow {
+        var emitted = false
+        store.data
+            .onEach { emitted = true }
+            .retryWhen { e, attempt ->
+                if (e !is IOException) return@retryWhen false
+                if (attempt == 0L) diag.logError("settings_read_failed", e)
+                if (!emitted) {
+                    emitted = true
+                    emit(emptyPreferences())
+                }
+                delay((1_000L shl attempt.coerceAtMost(5L).toInt()))
+                true
+            }
+            .collect { emit(it) }
+    }
+
+    /** Writes that fail (disk full) are logged and dropped rather than crashing the app. */
+    private suspend fun edit(block: (MutablePreferences) -> Unit) {
+        try {
+            store.edit { block(it) }
+        } catch (e: IOException) {
+            diag.logError("settings_write_failed", e)
+        }
+    }
 
     private val keyVolumeIndicator = booleanPreferencesKey("show_volume_indicator")
     private val keySeekIndicator = booleanPreferencesKey("show_seek_indicator")
@@ -37,76 +87,92 @@ class SettingsRepository(context: Context) {
     private fun keyPlaybackSpeed(idx: Int) = floatPreferencesKey("playback_speed_$idx")
 
     val showVolumeIndicator: Flow<Boolean> =
-        ds.data.map { it[keyVolumeIndicator] ?: true }
+        data.map { it[keyVolumeIndicator] ?: true }
     val showSeekIndicator: Flow<Boolean> =
-        ds.data.map { it[keySeekIndicator] ?: true }
+        data.map { it[keySeekIndicator] ?: true }
     val controlsAlwaysVisible: Flow<Boolean> =
-        ds.data.map { it[keyControlsAlwaysVisible] ?: false }
+        data.map { it[keyControlsAlwaysVisible] ?: false }
     val fastSeek: Flow<Boolean> =
-        ds.data.map { it[keyFastSeek] ?: false }
+        data.map { it[keyFastSeek] ?: false }
     val syncSpeed: Flow<Boolean> =
-        ds.data.map { it[keySyncSpeed] ?: false }
+        data.map { it[keySyncSpeed] ?: false }
     val autoLoop: Flow<Boolean> =
-        ds.data.map { it[keyAutoLoop] ?: true }
+        data.map { it[keyAutoLoop] ?: true }
     val volumeGesture: Flow<Boolean> =
-        ds.data.map { it[keyVolumeGesture] ?: true }
+        data.map { it[keyVolumeGesture] ?: true }
     val seekGesture: Flow<Boolean> =
-        ds.data.map { it[keySeekGesture] ?: true }
+        data.map { it[keySeekGesture] ?: true }
     val disableVolumeKeys: Flow<Boolean> =
-        ds.data.map { it[keyDisableVolumeKeys] ?: false }
+        data.map { it[keyDisableVolumeKeys] ?: false }
     val layoutMode: Flow<Int> =
-        ds.data.map { (it[keyLayoutMode] ?: 1).coerceIn(1, 4) }
+        data.map { (it[keyLayoutMode] ?: 1).coerceIn(1, 4) }
     /** See [jp.simplist.smmultiplayer.data.Arrangement]. */
     val arrangement: Flow<Int> =
-        ds.data.map { Arrangement.sanitize(it[keyArrangement] ?: Arrangement.AUTO) }
+        data.map { Arrangement.sanitize(it[keyArrangement] ?: Arrangement.AUTO) }
     val soloAudio: Flow<Boolean> =
-        ds.data.map { it[keySoloAudio] ?: false }
+        data.map { it[keySoloAudio] ?: false }
     val soloIndex: Flow<Int> =
-        ds.data.map { (it[keySoloIndex] ?: 0).coerceIn(0, 3) }
+        data.map { (it[keySoloIndex] ?: 0).coerceIn(0, 3) }
     val syncPlayback: Flow<Boolean> =
-        ds.data.map { it[keySyncPlayback] ?: false }
+        data.map { it[keySyncPlayback] ?: false }
 
     fun savedUri(idx: Int): Flow<String?> =
-        ds.data.map { it[keyUri(idx)] }
+        data.map { it[keyUri(idx)] }
 
     fun savedResizeMode(idx: Int): Flow<Int> =
-        ds.data.map { it[keyResizeMode(idx)] ?: 0 }
+        data.map { it[keyResizeMode(idx)] ?: 0 }
 
     fun savedPlaybackSpeed(idx: Int): Flow<Float> =
-        ds.data.map { it[keyPlaybackSpeed(idx)] ?: 1f }
+        data.map { it[keyPlaybackSpeed(idx)] ?: 1f }
 
     val presetsJson: Flow<String> =
-        ds.data.map { it[keyPresets] ?: "[]" }
+        data.map { it[keyPresets] ?: "[]" }
 
-    suspend fun setShowVolumeIndicator(v: Boolean) { ds.edit { it[keyVolumeIndicator] = v } }
-    suspend fun setShowSeekIndicator(v: Boolean) { ds.edit { it[keySeekIndicator] = v } }
-    suspend fun setControlsAlwaysVisible(v: Boolean) { ds.edit { it[keyControlsAlwaysVisible] = v } }
-    suspend fun setFastSeek(v: Boolean) { ds.edit { it[keyFastSeek] = v } }
-    suspend fun setSyncSpeed(v: Boolean) { ds.edit { it[keySyncSpeed] = v } }
-    suspend fun setAutoLoop(v: Boolean) { ds.edit { it[keyAutoLoop] = v } }
-    suspend fun setVolumeGesture(v: Boolean) { ds.edit { it[keyVolumeGesture] = v } }
-    suspend fun setSeekGesture(v: Boolean) { ds.edit { it[keySeekGesture] = v } }
-    suspend fun setDisableVolumeKeys(v: Boolean) { ds.edit { it[keyDisableVolumeKeys] = v } }
-    suspend fun setLayoutMode(n: Int) { ds.edit { it[keyLayoutMode] = n.coerceIn(1, 4) } }
-    suspend fun setArrangement(a: Int) { ds.edit { it[keyArrangement] = Arrangement.sanitize(a) } }
-    suspend fun setSoloAudio(v: Boolean) { ds.edit { it[keySoloAudio] = v } }
-    suspend fun setSoloIndex(idx: Int) { ds.edit { it[keySoloIndex] = idx.coerceIn(0, 3) } }
-    suspend fun setSyncPlayback(v: Boolean) { ds.edit { it[keySyncPlayback] = v } }
+    suspend fun setShowVolumeIndicator(v: Boolean) { edit { it[keyVolumeIndicator] = v } }
+    suspend fun setShowSeekIndicator(v: Boolean) { edit { it[keySeekIndicator] = v } }
+    suspend fun setControlsAlwaysVisible(v: Boolean) { edit { it[keyControlsAlwaysVisible] = v } }
+    suspend fun setFastSeek(v: Boolean) { edit { it[keyFastSeek] = v } }
+    suspend fun setSyncSpeed(v: Boolean) { edit { it[keySyncSpeed] = v } }
+    suspend fun setAutoLoop(v: Boolean) { edit { it[keyAutoLoop] = v } }
+    suspend fun setVolumeGesture(v: Boolean) { edit { it[keyVolumeGesture] = v } }
+    suspend fun setSeekGesture(v: Boolean) { edit { it[keySeekGesture] = v } }
+    suspend fun setDisableVolumeKeys(v: Boolean) { edit { it[keyDisableVolumeKeys] = v } }
+    suspend fun setLayoutMode(n: Int) { edit { it[keyLayoutMode] = n.coerceIn(1, 4) } }
+    suspend fun setArrangement(a: Int) { edit { it[keyArrangement] = Arrangement.sanitize(a) } }
+    suspend fun setSoloAudio(v: Boolean) { edit { it[keySoloAudio] = v } }
+    suspend fun setSoloIndex(idx: Int) { edit { it[keySoloIndex] = idx.coerceIn(0, 3) } }
+    suspend fun setSyncPlayback(v: Boolean) { edit { it[keySyncPlayback] = v } }
     suspend fun setUri(idx: Int, uri: String?) {
-        ds.edit { prefs ->
+        edit { prefs ->
             if (uri == null) prefs.remove(keyUri(idx)) else prefs[keyUri(idx)] = uri
         }
     }
 
     suspend fun setResizeMode(idx: Int, mode: Int) {
-        ds.edit { it[keyResizeMode(idx)] = mode }
+        edit { it[keyResizeMode(idx)] = mode }
     }
 
     suspend fun setPlaybackSpeed(idx: Int, speed: Float) {
-        ds.edit { it[keyPlaybackSpeed(idx)] = speed }
+        edit { it[keyPlaybackSpeed(idx)] = speed }
     }
 
     suspend fun setPresetsJson(json: String) {
-        ds.edit { it[keyPresets] = json }
+        edit { it[keyPresets] = json }
+    }
+
+    /**
+     * Every video URI still referenced by a cell or a preset, or null when it
+     * can't be told for sure (read error, unparseable presets) so callers
+     * don't release a grant that is still needed.
+     */
+    suspend fun referencedUris(): Set<String>? {
+        val prefs = try { store.data.first() } catch (e: IOException) { return null }
+        val out = HashSet<String>()
+        for (i in 0 until 4) prefs[keyUri(i)]?.let { out += it }
+        val raw = prefs[keyPresets] ?: "[]"
+        val list = raw.toPresetList()
+        if (list.isEmpty() && raw.trim() != "[]") return null
+        list.forEach { p -> p.slots.forEach { ps -> ps.uri?.let { out += it } } }
+        return out
     }
 }
