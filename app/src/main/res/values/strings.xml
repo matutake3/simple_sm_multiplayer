@@ -208,6 +208,7 @@
     <string name="billing_unavailable">Couldn’t connect to Google Play. Check your connection and try again.</string>
     <string name="restore_done">Purchase restored.</string>
     <string name="restore_none">No purchase was found for this Google account.</string>
+    <string name="billing_pending">You can use everything once your payment is complete.</string>
     <string name="settings_report_issue_title">Report a problem</string>
     <string name="settings_report_browser_hint">The details were copied. Paste them into the box on the page that opens and send. File names and video titles are not included.</string>
     <string name="settings_report_no_browser">No browser was found. Send the copied details from another device.</string>

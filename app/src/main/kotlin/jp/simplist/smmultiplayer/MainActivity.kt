@@ -68,7 +68,6 @@ class MainActivity : ComponentActivity() {
             // Successful purchase → bump tick so PlayerApp re-evaluates state.
             trialTick.longValue = trialTick.longValue + 1
         }
-        billing.connect()
         updateGate = ImmediateUpdateGate(this)
         askNotificationPermissionOnce()
 
@@ -93,6 +92,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Every visit, not only the first: a slow payment may have completed
+        // while the app sat in recents (see BillingManager).
+        if (::billing.isInitialized) billing.connect()
         // Trial state on change only (this runs on every resume). The line
         // says why playback is blocked when the unlock dialog shows.
         val trial = jp.simplist.smmultiplayer.trial.TrialManager.get()
